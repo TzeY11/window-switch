@@ -1,6 +1,48 @@
+# macOS system files
 .DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# Swift Package Manager & Xcode build artifacts
 .build/
 .swiftpm/
 build/
+DerivedData/
 *.xcodeproj
+*.xcworkspace
 xcuserdata/
+*.dSYM/
+*.dSYM
+*.moved-aside
+*.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+*.xccheckout
+*.xcuserstate
+
+# Release packages & logs
+*.dmg
+*.zip
+*.pkg
+*.app/
+*.log
+.tmp/
+
+# Secrets, certificates & signing credentials
+.env
+.env.*
+*.p12
+*.cer
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+
+# Editors & local IDE metadata
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

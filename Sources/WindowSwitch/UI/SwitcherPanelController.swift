@@ -92,7 +92,11 @@ final class SwitcherPanelController {
             return
         }
 
-        let screen = WindowCatalog.shared.focusedWindowScreen()
+        guard let screen = WindowCatalog.shared.focusedWindowScreen() else {
+            cancelSession()
+            HotkeyManager.shared.markSessionEnded()
+            return
+        }
         activeScreen = screen
 
         let layout = computeLayout(for: windows.count, on: screen)
@@ -119,7 +123,7 @@ final class SwitcherPanelController {
         } else {
             let workItem = DispatchWorkItem { [weak self] in
                 guard let self, self.isSessionOpen else { return }
-                let targetScreen = self.activeScreen ?? WindowCatalog.shared.focusedWindowScreen()
+                guard let targetScreen = self.activeScreen ?? WindowCatalog.shared.focusedWindowScreen() else { return }
                 let updatedLayout = self.computeLayout(for: self.viewModel.windows.count, on: targetScreen)
                 self.viewModel.columnCount = updatedLayout.columns
                 self.presentPanel(size: updatedLayout.panelSize, on: targetScreen)
@@ -221,7 +225,7 @@ final class SwitcherPanelController {
         guard isSessionOpen, !isPanelVisible else { return }
         showDelayWorkItem?.cancel()
         showDelayWorkItem = nil
-        let screen = activeScreen ?? WindowCatalog.shared.focusedWindowScreen()
+        guard let screen = activeScreen ?? WindowCatalog.shared.focusedWindowScreen() else { return }
         let layout = computeLayout(for: viewModel.windows.count, on: screen)
         viewModel.columnCount = layout.columns
         presentPanel(size: layout.panelSize, on: screen)

@@ -136,6 +136,7 @@ final class WindowTracker {
         let regularApps = NSWorkspace.shared.runningApplications.filter { app in
             app.activationPolicy == .regular
                 && !app.isTerminated
+                && app.processIdentifier > 0
                 && app.processIdentifier != ownPID
         }
 
@@ -216,7 +217,10 @@ final class WindowTracker {
         }
 
         // 2. Supplement with CGWindowList + SkyLight all-spaces windows that AXUIElement might omit on non-active Spaces
-        let targetAppByPID = Dictionary(uniqueKeysWithValues: regularApps.map { ($0.processIdentifier, $0) })
+        let targetAppByPID = Dictionary(
+            regularApps.map { ($0.processIdentifier, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
 
         for meta in allCGMetadata {
@@ -353,7 +357,8 @@ final class WindowTracker {
     private func attachObserversToRunningApps() {
         guard AXIsProcessTrusted() else { return }
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && app.processIdentifier != ownPID {
+        for app in NSWorkspace.shared.runningApplications
+            where app.activationPolicy == .regular && app.processIdentifier > 0 && app.processIdentifier != ownPID {
             attachObserver(to: app)
         }
     }
@@ -361,7 +366,8 @@ final class WindowTracker {
     private func attachObserver(to app: NSRunningApplication) {
         guard AXIsProcessTrusted() else { return }
         let pid = app.processIdentifier
-        guard pid != ProcessInfo.processInfo.processIdentifier,
+        guard pid > 0,
+              pid != ProcessInfo.processInfo.processIdentifier,
               app.activationPolicy == .regular,
               axObservers[pid] == nil else {
             return
@@ -442,6 +448,7 @@ final class WindowTracker {
     private func recordFrontmostFocusedWindowIfPossible() {
         focusedID = nil
         guard let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              frontPID > 0,
               frontPID != ProcessInfo.processInfo.processIdentifier else {
             return
         }
@@ -449,7 +456,7 @@ final class WindowTracker {
     }
 
     private func recordFocusedWindow(for pid: pid_t) {
-        guard AXIsProcessTrusted() else { return }
+        guard pid > 0, AXIsProcessTrusted() else { return }
         let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appElement, 0.08)
         if let axWin = copyAXElementAttribute(appElement, attribute: kAXFocusedWindowAttribute as CFString)
@@ -640,13 +647,13 @@ final class WindowCatalog {
         windows.first { $0.id == focusedID && $0.pid == frontPID }
     }
 
-    func focusedWindowScreen() -> NSScreen {
+    func focusedWindowScreen() -> NSScreen? {
         let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
         if let window = focusedWindow(frontPID: pid) ?? windows.first(where: { $0.pid == pid && $0.isOnScreen }),
            let screen = screenContainingQuartzRect(window.frame) {
             return screen
         }
-        return NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main ?? NSScreen.screens[0]
+        return NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main ?? NSScreen.screens.first
     }
 
     /// Converts Quartz top-left coordinates (used by AXUIElement & CGWindow) into Cocoa screen space
