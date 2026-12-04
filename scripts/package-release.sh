@@ -8,8 +8,8 @@ BUILD_OUT_DIR="$ROOT_DIR/build"
 PLIST_PATH="$ROOT_DIR/Resources/Info.plist"
 
 VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST_PATH")"
-ARCH="$(uname -m)"
-RELEASE_PREFIX="Window-Switch-v${VERSION}-${ARCH}"
+ARCH_LABEL="${RELEASE_ARCH_LABEL:-universal}"
+RELEASE_PREFIX="Window-Switch-v${VERSION}-${ARCH_LABEL}"
 DMG_PATH="$BUILD_OUT_DIR/${RELEASE_PREFIX}.dmg"
 ZIP_PATH="$BUILD_OUT_DIR/${RELEASE_PREFIX}.zip"
 CHECKSUM_PATH="$BUILD_OUT_DIR/SHA256SUMS.txt"
@@ -19,15 +19,25 @@ CHECKSUM_PATH="$BUILD_OUT_DIR/SHA256SUMS.txt"
 # Staged in a temporary directory so your local dev build/Window Switch.app signature stays intact.
 RELEASE_SIGN_IDENTITY="${RELEASE_SIGN_IDENTITY:--}"
 
-echo "==> Building $EXECUTABLE_NAME (release) for public v${VERSION} (${ARCH})..."
-cd "$ROOT_DIR"
-swift build -c release
+BUILD_ARGS=(-c release)
+if [[ "$ARCH_LABEL" == "universal" ]]; then
+    BUILD_ARGS+=(--arch arm64 --arch x86_64)
+else
+    BUILD_ARGS+=(--arch "$ARCH_LABEL")
+fi
 
-BIN_PATH="$(swift build -c release --show-bin-path)/$EXECUTABLE_NAME"
+echo "==> Building $EXECUTABLE_NAME (release) for public v${VERSION} (${ARCH_LABEL})..."
+cd "$ROOT_DIR"
+swift build "${BUILD_ARGS[@]}"
+
+BIN_PATH="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)/$EXECUTABLE_NAME"
 if [[ ! -f "$BIN_PATH" ]]; then
     echo "Error: Built executable not found at $BIN_PATH"
     exit 1
 fi
+
+echo "==> Built binary architectures:"
+lipo -info "$BIN_PATH"
 
 STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "$STAGE_DIR"' EXIT

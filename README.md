@@ -23,7 +23,7 @@ Built with native **Swift + AppKit / SwiftUI + ScreenCaptureKit** for near-zero 
 ## Requirements
 
 - **macOS 14.0 (Sonoma) or later**
-- Apple Silicon (`arm64`) prebuilt releases (Intel Macs can build from source)
+- **Apple Silicon (`arm64`) & Intel (`x86_64`)** — prebuilt releases ship as a Universal binary
 
 ---
 

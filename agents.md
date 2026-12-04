@@ -32,7 +32,7 @@
   - **縮略圖擷取**：`ScreenCaptureKit`（`SCShareableContent` + `SCScreenshotManager`，macOS 14.0+ 原生高效率單幀截圖）。
   - **懸浮面板**：AppKit `NSPanel`（`nonactivatingPanel`、`canJoinAllSpaces`、`fullScreenAuxiliary`、`statusBar`/高層級浮動，確保不搶焦點且可在全螢幕 Space 上顯示）搭配 SwiftUI 繪製網格卡片與毛玻璃材質。
   - **開機自啟**：`SMAppService.mainApp`（ServiceManagement）。
-- **建置與打包**：Swift Package Manager（`Package.swift`）+ 本機建置腳本（`scripts/build-app.sh`，自動優先使用本機 `Window Switch Local Dev` 憑證以保留開發期權限）與 GitHub 開源發佈腳本（`scripts/package-release.sh`，以 ad-hoc 簽章產出 `.dmg`、`.zip` 與 `SHA256SUMS.txt`）。
+- **建置與打包**：Swift Package Manager（`Package.swift`）+ 本機建置腳本（`scripts/build-app.sh`，自動優先使用本機 `Window Switch Local Dev` 憑證以保留開發期權限）與 GitHub 開源發佈腳本（`scripts/package-release.sh`，以 ad-hoc 簽章產出 Universal `arm64 + x86_64` 的 `.dmg`、`.zip` 與 `SHA256SUMS.txt`）。
 
 ---
 
