@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>Window Switch</string>
+    <key>CFBundleExecutable</key>
+    <string>WindowSwitch</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.windowswitch.app</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Window Switch</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSAccessibilityUsageDescription</key>
+    <string>Window Switch needs Accessibility access to intercept Cmd+Tab / Cmd+` shortcuts, read window lists across apps, and raise or focus selected windows.</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>Window Switch needs Screen Recording access to capture live thumbnails of your open windows.</string>
+</dict>
+</plist>
