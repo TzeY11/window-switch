@@ -110,12 +110,14 @@ WindowSwitch/
 │   │   ├── HotkeyManager.swift      # CGEventTap 攔截 Cmd+Tab / Cmd+` / 方向鍵 / Esc / Cmd 放開
 │   │   ├── WindowTracker.swift      # 全域與跨 Space 視窗列舉、MRU 順序追蹤
 │   │   ├── WindowActivator.swift    # 跨 Space 跳轉、還原最小化、聚焦視窗
-│   │   └── ThumbnailCache.swift     # ScreenCaptureKit 背景快取 + 呼出即時刷新
+│   │   ├── ThumbnailCache.swift     # ScreenCaptureKit 背景快取 + 呼出即時刷新
+│   │   └── UpdateChecker.swift      # GitHub Releases API 版本比對、24 小時背景檢查與略過版本管理
 │   ├── UI/
 │   │   ├── SwitcherPanelController.swift # NSPanel 管理、焦點螢幕定位、防閃爍延遲控制
 │   │   ├── SwitcherView.swift            # SwiftUI 網格縮略圖介面與卡片樣式
 │   │   ├── OnboardingView.swift          # 權限引導視窗
-│   │   └── SettingsView.swift            # 設定視窗（開機自啟、外觀、延遲、黑名單）
+│   │   ├── SettingsView.swift            # 設定視窗（開機自啟、外觀、延遲、黑名單、更新檢查）
+│   │   └── UpdateAvailableView.swift     # 新版本更新提示視窗（Release Notes、下載、略過版本）
 │   └── Models/
 │       └── WindowItem.swift         # 視窗資料模型（id、pid、title、space、minimized、thumbnail）
 └── Resources/
@@ -131,3 +133,30 @@ WindowSwitch/
 - SkyLight 獨有的視窗 ID 會再向 CoreGraphics 查詢描述；精準聚焦優先使用視窗 ID。公開 API 備援僅在兩側標題皆唯一且可確認 CG 視窗 ID 時使用。
 - **穩定性優先**：所有非公開 API 皆以動態載入與安全解包實作；當 App 無回應或 `AXUIElement` 超時時使用短逾時保護，避免卡住快捷鍵事件流（`CGEventTap` 若超時會被系統停用，需監聽 `tapDisabledByTimeout` 並自動重啟）。
 - **資源控制**：縮略圖限制適當解析度（如寬度 ~480–640px 對應 Retina 顯示），自動回收已關閉視窗的快取，維持低記憶體佔用。
+
+---
+
+## 7. 待辦事項（Roadmap / TODO）
+
+- [x] **App 內新版本更新提示（Phase 1：GitHub Releases API 輕量檢查）**
+  - 已透過 `URLSession` 查詢 `https://api.github.com/repos/TzeY11/window-switch/releases/latest`，與 `Info.plist` 的 `CFBundleShortVersionString` 進行語意化版本比對（`UpdateChecker.swift`）。
+  - 支援啟動後背景檢查（每 24 小時節流，可於設定頁開關）與 Menu Bar / 設定頁手動點選「Check for Updates…」。
+  - 發現新版本時彈出更新視窗（含 Release Notes、優先下載 Universal `.dmg` / 查看 GitHub Release / 略過此版本 / 稍後提醒），並在 Menu Bar 標示有更新可用（`UpdateAvailableView.swift`）。
+- [ ] **App 內自動原地更新（Phase 2：Sparkle 2，未來進階選項）**
+  - 待有需要或具備 Developer ID 簽章公證後，可升級整合 **Sparkle 2**（`appcast.xml` + EdDSA 簽章）實現自動下載與原地更新重啟。
+- [ ] **多組自定義快捷鍵（Custom Shortcuts）**
+  - 允許使用者在設定頁自訂並新增多組觸發快捷鍵（不再限於預設的 `Cmd + Tab` 與 ``Cmd + ` ``）。
+  - 每組快捷鍵可獨立配置篩選範圍（全部視窗 / 當前 App / 僅當前螢幕 / 僅當前 Space）與放開按鍵後的行為（直接聚焦切換 / 保持面板開啟 / 進入搜尋模式）。
+- [ ] **面板內即時搜尋視窗（In-Switcher Search）**
+  - 面板開啟時支援直接輸入關鍵字，依視窗標題與 App 名稱即時模糊過濾視窗卡片。
+  - 支援「放開觸發快捷鍵後自動進入搜尋輸入」的可選模式，方便在開啟大量視窗時用鍵盤秒找目標視窗。
+- [ ] **智慧動態縮放尺寸（Auto Size）**
+  - 在原有固定卡片尺寸（小 / 中 / 大）之外新增 **Auto** 模式：視窗數量少時自動放大縮略圖以利預覽，視窗數量多時自動縮小卡片與調整欄數，盡量一頁完整呈現。
+- [ ] **多種面板顯示樣式（Display Styles）**
+  - 除預設的 **縮略圖網格（Thumbnails）** 外，額外支援 **App 圖示模式（App Icons）** 與 **精簡標題列表（Titles）** 樣式，並可依不同快捷鍵個別覆寫樣式。
+- [ ] **面板內視窗快速管理動作（Quick Window Actions）**
+  - 選中視窗卡片時，可透過快捷鍵（如 `W` 關閉視窗、`M` 最小化、`H` 隱藏、`Q` 退出該 App）或卡片操作鈕直接管理視窗（可在設定頁開關）。
+- [ ] **Dock 欄顯示與專屬 App 圖示（`AppIcon.icns`）**
+  - 將設計好的 PNG 圖示裁切為 macOS 原生超橢圓（Squircle）並產生全解析度 `AppIcon.icns`，配置 `Info.plist` 的 `CFBundleIconFile` 並整合至 `scripts/build-app.sh` 與 `scripts/package-release.sh`。
+  - 支援在 Dock 欄顯示並從 Dock 點擊開啟 App（調整 `LSUIElement` / `ActivationPolicy`，處理 `applicationShouldHandleReopen` 點擊行為，並保留 Menu Bar 圖示與於設定頁控制 Dock 顯示的彈性）。
+

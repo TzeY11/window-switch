@@ -59,6 +59,9 @@ final class AppSettings: ObservableObject {
         static let cardSize = "ws.cardSize"
         static let maxColumns = "ws.maxColumns"
         static let excludedBundleIDs = "ws.excludedBundleIDs"
+        static let automaticallyCheckForUpdates = "ws.automaticallyCheckForUpdates"
+        static let skippedUpdateVersion = "ws.skippedUpdateVersion"
+        static let lastUpdateCheckDate = "ws.lastUpdateCheckDate"
     }
 
     private let defaults: UserDefaults
@@ -97,6 +100,32 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    @Published var automaticallyCheckForUpdates: Bool {
+        didSet {
+            defaults.set(automaticallyCheckForUpdates, forKey: Keys.automaticallyCheckForUpdates)
+        }
+    }
+
+    @Published var skippedUpdateVersion: String? {
+        didSet {
+            if let skippedUpdateVersion, !skippedUpdateVersion.isEmpty {
+                defaults.set(skippedUpdateVersion, forKey: Keys.skippedUpdateVersion)
+            } else {
+                defaults.removeObject(forKey: Keys.skippedUpdateVersion)
+            }
+        }
+    }
+
+    @Published var lastUpdateCheckDate: Date? {
+        didSet {
+            if let lastUpdateCheckDate {
+                defaults.set(lastUpdateCheckDate, forKey: Keys.lastUpdateCheckDate)
+            } else {
+                defaults.removeObject(forKey: Keys.lastUpdateCheckDate)
+            }
+        }
+    }
+
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String?
 
@@ -127,6 +156,13 @@ final class AppSettings: ObservableObject {
         }
 
         self.excludedBundleIDs = defaults.stringArray(forKey: Keys.excludedBundleIDs) ?? []
+        if defaults.object(forKey: Keys.automaticallyCheckForUpdates) != nil {
+            self.automaticallyCheckForUpdates = defaults.bool(forKey: Keys.automaticallyCheckForUpdates)
+        } else {
+            self.automaticallyCheckForUpdates = true
+        }
+        self.skippedUpdateVersion = defaults.string(forKey: Keys.skippedUpdateVersion)
+        self.lastUpdateCheckDate = defaults.object(forKey: Keys.lastUpdateCheckDate) as? Date
         self.launchAtLogin = (SMAppService.mainApp.status == .enabled)
     }
 

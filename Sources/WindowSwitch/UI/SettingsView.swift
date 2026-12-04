@@ -4,14 +4,20 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var permissions: PermissionsManager
+    @ObservedObject var updateChecker: UpdateChecker
     let onOpenPermissions: () -> Void
+    let onCheckForUpdates: () -> Void
+    let onShowUpdate: (ReleaseUpdate) -> Void
 
     var body: some View {
         TabView {
             GeneralSettingsTab(
                 settings: settings,
                 permissions: permissions,
-                onOpenPermissions: onOpenPermissions
+                updateChecker: updateChecker,
+                onOpenPermissions: onOpenPermissions,
+                onCheckForUpdates: onCheckForUpdates,
+                onShowUpdate: onShowUpdate
             )
             .tabItem {
                 Label("General", systemImage: "gearshape")
@@ -28,14 +34,17 @@ struct SettingsView: View {
                 }
         }
         .padding(16)
-        .frame(minWidth: 520, idealWidth: 540, minHeight: 480, idealHeight: 500)
+        .frame(minWidth: 520, idealWidth: 540, minHeight: 520, idealHeight: 560)
     }
 }
 
 private struct GeneralSettingsTab: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var permissions: PermissionsManager
+    @ObservedObject var updateChecker: UpdateChecker
     let onOpenPermissions: () -> Void
+    let onCheckForUpdates: () -> Void
+    let onShowUpdate: (ReleaseUpdate) -> Void
 
     var body: some View {
         Form {
@@ -95,12 +104,71 @@ private struct GeneralSettingsTab: View {
                     Button("Permissions Guide…", action: onOpenPermissions)
                 }
             }
+
+            Section("Updates") {
+                Toggle("Automatically check for updates", isOn: $settings.automaticallyCheckForUpdates)
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Current version: v\(updateChecker.currentVersion)")
+                            .font(.system(size: 13))
+                        Text(updateStatusSummary)
+                            .font(.caption)
+                            .foregroundStyle(updateStatusColor)
+                    }
+                    Spacer()
+                    if let update = updateChecker.availableUpdate {
+                        Button("View Update…") {
+                            onShowUpdate(update)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    } else {
+                        Button(updateChecker.isChecking ? "Checking…" : "Check Now", action: onCheckForUpdates)
+                            .disabled(updateChecker.isChecking)
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
         .onAppear {
             settings.refreshLaunchAtLoginStatus()
             permissions.refresh()
         }
+    }
+
+    private var updateStatusSummary: String {
+        switch updateChecker.status {
+        case .checking:
+            return "Checking GitHub Releases…"
+        case .updateAvailable(let update):
+            return "New version v\(update.version) available"
+        case .upToDate(let checkedAt):
+            return "Up to date (checked \(Self.relativeTimeString(from: checkedAt)))"
+        case .failed(let message):
+            return message
+        case .idle:
+            if let lastCheck = settings.lastUpdateCheckDate {
+                return "Last checked \(Self.relativeTimeString(from: lastCheck))"
+            }
+            return "Checks GitHub Releases daily"
+        }
+    }
+
+    private var updateStatusColor: Color {
+        switch updateChecker.status {
+        case .updateAvailable:
+            return .accentColor
+        case .failed:
+            return .orange
+        default:
+            return .secondary
+        }
+    }
+
+    private static func relativeTimeString(from date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }
 

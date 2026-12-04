@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = AppSettings.shared
     private let permissions = PermissionsManager.shared
     private let thumbnailCache = ThumbnailCache.shared
+    private let updateChecker = UpdateChecker.shared
     private lazy var panelController = SwitcherPanelController(
         settings: settings,
         thumbnailCache: thumbnailCache,
@@ -28,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusMenu: NSMenu?
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
+    private var updateWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupStatusBarItem()
@@ -43,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { await WindowTracker.shared.stop() }
         thumbnailCache.stopBackgroundCaching()
         permissions.stopMonitoring()
+        updateChecker.stopAutomaticChecks()
     }
 
     // MARK: - Core Wiring
@@ -75,6 +78,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             thumbnailCache.startBackgroundCaching()
         }
 
+        updateChecker.onBackgroundUpdateAvailable = { [weak self] update in
+            guard let self else { return }
+            self.updateStatusIcon()
+            if self.onboardingWindow?.isVisible != true {
+                self.showUpdateWindow(for: update)
+            }
+        }
+        updateChecker.startAutomaticChecks()
+
         updateStatusIcon()
     }
 
@@ -93,15 +105,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateStatusIcon() {
         guard let button = statusItem?.button else { return }
-        let symbolName = permissions.allGranted
-            ? "macwindow.on.rectangle"
-            : "exclamationmark.triangle"
+        let symbolName: String
+        let tooltip: String
+        if !permissions.allGranted {
+            symbolName = "exclamationmark.triangle"
+            tooltip = "Window Switch — Permissions Required"
+        } else if let update = updateChecker.availableUpdate, updateChecker.hasUnignoredUpdate {
+            symbolName = "macwindow.on.rectangle"
+            tooltip = "Window Switch — Update v\(update.version) Available"
+        } else {
+            symbolName = "macwindow.on.rectangle"
+            tooltip = "Window Switch — Active"
+        }
         let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Window Switch")
         image?.isTemplate = true
         button.image = image
-        button.toolTip = permissions.allGranted
-            ? "Window Switch — Active"
-            : "Window Switch — Permissions Required"
+        button.toolTip = tooltip
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -109,9 +128,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStatusIcon()
         menu.removeAllItems()
 
-        let statusTitle = permissions.allGranted
-            ? "Window Switch — Active"
-            : "Window Switch — Permissions Needed"
+        let statusTitle: String
+        if !permissions.allGranted {
+            statusTitle = "Window Switch v\(updateChecker.currentVersion) — Permissions Needed"
+        } else if let update = updateChecker.availableUpdate, updateChecker.hasUnignoredUpdate {
+            statusTitle = "Window Switch v\(updateChecker.currentVersion) — Update v\(update.version) Available"
+        } else {
+            statusTitle = "Window Switch v\(updateChecker.currentVersion) — Active"
+        }
         let statusHeader = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
         statusHeader.isEnabled = false
         menu.addItem(statusHeader)
@@ -124,6 +148,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
             permItem.target = self
             menu.addItem(permItem)
+        }
+
+        if let update = updateChecker.availableUpdate, updateChecker.hasUnignoredUpdate {
+            let updateNowItem = NSMenuItem(
+                title: "Update Available (v\(update.version))…",
+                action: #selector(openAvailableUpdateAction),
+                keyEquivalent: ""
+            )
+            updateNowItem.target = self
+            menu.addItem(updateNowItem)
         }
 
         menu.addItem(.separator())
@@ -143,6 +177,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
         settingsItem.target = self
         menu.addItem(settingsItem)
+
+        let checkUpdatesItem = NSMenuItem(
+            title: updateChecker.isChecking ? "Checking for Updates…" : "Check for Updates…",
+            action: #selector(checkForUpdatesAction),
+            keyEquivalent: ""
+        )
+        checkUpdatesItem.target = self
+        checkUpdatesItem.isEnabled = !updateChecker.isChecking
+        menu.addItem(checkUpdatesItem)
 
         let permsStatusItem = NSMenuItem(
             title: "Permissions Status…",
@@ -178,8 +221,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         showOnboardingWindow()
     }
 
+    @objc private func openAvailableUpdateAction() {
+        if let update = updateChecker.availableUpdate {
+            showUpdateWindow(for: update)
+        } else {
+            performManualUpdateCheck()
+        }
+    }
+
+    @objc private func checkForUpdatesAction() {
+        performManualUpdateCheck()
+    }
+
     @objc private func quitAction() {
         NSApp.terminate(nil)
+    }
+
+    private func performManualUpdateCheck() {
+        Task { [weak self] in
+            guard let self else { return }
+            let outcome = await self.updateChecker.checkForUpdatesManually()
+            self.updateStatusIcon()
+
+            switch outcome {
+            case .updateAvailable(let update):
+                self.showUpdateWindow(for: update)
+
+            case .upToDate(let currentVersion):
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                alert.alertStyle = .informational
+                alert.messageText = "You’re up to date!"
+                alert.informativeText = "Window Switch v\(currentVersion) is currently the latest version available."
+                alert.addButton(withTitle: "OK")
+                alert.runModal()
+
+            case .failed(let message):
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "Unable to Check for Updates"
+                alert.informativeText = message
+                alert.addButton(withTitle: "OK")
+                alert.addButton(withTitle: "Open Releases Page")
+                if alert.runModal() == .alertSecondButtonReturn {
+                    NSWorkspace.shared.open(UpdateChecker.releasesPageURL)
+                }
+            }
+        }
     }
 
     private func showSettingsWindow() {
@@ -192,8 +281,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let rootView = SettingsView(
             settings: settings,
             permissions: permissions,
+            updateChecker: updateChecker,
             onOpenPermissions: { [weak self] in
                 self?.showOnboardingWindow()
+            },
+            onCheckForUpdates: { [weak self] in
+                self?.performManualUpdateCheck()
+            },
+            onShowUpdate: { [weak self] update in
+                self?.showUpdateWindow(for: update)
             }
         )
         let hosting = NSHostingController(rootView: rootView)
@@ -233,6 +329,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.center()
 
         self.onboardingWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func showUpdateWindow(for update: ReleaseUpdate) {
+        updateWindow?.close()
+
+        let rootView = UpdateAvailableView(
+            currentVersion: updateChecker.currentVersion,
+            update: update,
+            onDownload: { [weak self] in
+                self?.updateChecker.openDownload(for: update)
+                self?.updateWindow?.close()
+            },
+            onOpenReleasePage: { [weak self] in
+                self?.updateChecker.openReleasePage(for: update)
+            },
+            onSkipVersion: { [weak self] in
+                self?.updateChecker.skipVersion(update.version)
+                self?.updateStatusIcon()
+                self?.updateWindow?.close()
+            },
+            onLater: { [weak self] in
+                self?.updateWindow?.close()
+            }
+        )
+        let hosting = NSHostingController(rootView: rootView)
+        hosting.sizingOptions = [.preferredContentSize]
+        let window = NSWindow(contentViewController: hosting)
+        window.title = "Software Update"
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.setContentSize(hosting.view.fittingSize)
+        window.center()
+
+        self.updateWindow = window
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
