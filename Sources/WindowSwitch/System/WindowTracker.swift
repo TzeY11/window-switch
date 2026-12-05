@@ -141,6 +141,7 @@ final class WindowTracker {
         }
 
         var itemsByID: [CGWindowID: WindowItem] = [:]
+        var rejectedAXWindowIDs: Set<CGWindowID> = []
         let isTrusted = AXIsProcessTrusted()
 
         // 1. Enumerate windows via AXUIElement for accurate titles, minimized, fullscreen, and AX references
@@ -174,21 +175,31 @@ final class WindowTracker {
 
                     let meta = cgByID[wid]
                     let frame = axWindowFrame(axWin) ?? meta?.frame ?? .zero
+                    let isOnScreen = onScreenSet.contains(wid)
+                    let spaceIDs = PrivateAPIs.shared.spaceIDs(for: wid)
+                    let inActiveSpace = spaceIDs.contains { spaceSummary.activeSpaceIDs.contains($0) }
 
-                    guard isEligibleAXWindow(
-                        role: role,
-                        subrole: subrole,
-                        title: axTitle,
-                        frame: frame,
-                        isMinimized: isMinimized,
-                        meta: meta
-                    ) else {
+                    // Skip ordered-out internal helper/popup windows (e.g. Chrome omnibox popup)
+                    let isOrderedOutHelper = !isMinimized && !isHidden && !isOnScreen
+                        && (inActiveSpace || (!skyLightIDs.isEmpty && !skyLightIDs.contains(wid)))
+
+                    guard !isOrderedOutHelper,
+                          isEligibleAXWindow(
+                              role: role,
+                              subrole: subrole,
+                              title: axTitle,
+                              frame: frame,
+                              isMinimized: isMinimized,
+                              isHidden: isHidden,
+                              meta: meta
+                          ) else {
+                        rejectedAXWindowIDs.insert(wid)
+                        cachedAXWindows.removeValue(forKey: wid)
                         continue
                     }
 
                     cachedAXWindows[wid] = axWin
 
-                    let spaceIDs = PrivateAPIs.shared.spaceIDs(for: wid)
                     let spaceID = spaceIDs.first
                     let spaceIndex = spaceID.flatMap { spaceSummary.spaceIndexByID[$0] }
                     let effectiveTitle = axTitle.isEmpty ? (meta?.title ?? "") : axTitle
@@ -208,7 +219,7 @@ final class WindowTracker {
                         isMinimized: isMinimized,
                         isHidden: isHidden,
                         isFullscreen: isFullscreen,
-                        isOnScreen: onScreenSet.contains(wid),
+                        isOnScreen: isOnScreen,
                         axWindow: axWin,
                         mruOrder: mru
                     )
@@ -222,24 +233,63 @@ final class WindowTracker {
             uniquingKeysWith: { first, _ in first }
         )
 
-
         for meta in allCGMetadata {
             guard itemsByID[meta.id] == nil else { continue }
+            guard !rejectedAXWindowIDs.contains(meta.id) else { continue }
             guard let app = targetAppByPID[meta.pid] else { continue }
             guard meta.layer == 0 else { continue }
             guard meta.frame.width >= 70 && meta.frame.height >= 50 else { continue }
 
             let cachedAX = cachedAXWindows[meta.id]
-            let isInKnownSpace = skyLightIDs.isEmpty || skyLightIDs.contains(meta.id) || meta.isOnScreen || app.isHidden
-            guard isInKnownSpace || cachedAX != nil else { continue }
-
-            // Skip empty-titled invisible helper windows unless we know about them from AX or Space membership
+            let isMinimized = cachedAX.flatMap { copyBoolAttribute($0, attribute: kAXMinimizedAttribute as CFString) } ?? false
+            let isHidden = app.isHidden
+            let isOnScreen = onScreenSet.contains(meta.id)
             let spaceIDs = PrivateAPIs.shared.spaceIDs(for: meta.id)
-            if spaceIDs.isEmpty && !meta.isOnScreen && cachedAX == nil && meta.title.isEmpty {
+            let inActiveSpace = spaceIDs.contains { spaceSummary.activeSpaceIDs.contains($0) }
+
+            // Skip invisible zero-alpha windows unless minimized or app is hidden
+            if !isMinimized && !isHidden && meta.alpha <= 0.01 {
+                cachedAXWindows.removeValue(forKey: meta.id)
                 continue
             }
 
-            let isMinimized = cachedAX.flatMap { copyBoolAttribute($0, attribute: kAXMinimizedAttribute as CFString) } ?? false
+            // A non-minimized, non-hidden window that is not on screen cannot be a real visible window on the active Space,
+            // and must belong to SkyLight's active/other-space window set when available.
+            if !isMinimized && !isHidden && !isOnScreen {
+                if inActiveSpace {
+                    cachedAXWindows.removeValue(forKey: meta.id)
+                    continue
+                }
+                if !skyLightIDs.isEmpty && !skyLightIDs.contains(meta.id) {
+                    cachedAXWindows.removeValue(forKey: meta.id)
+                    continue
+                }
+            }
+
+            // Validate any cached AX window so stale popups/helpers can never be resurrected
+            if let cachedAX {
+                let role = copyStringAttribute(cachedAX, attribute: kAXRoleAttribute as CFString)
+                let subrole = copyStringAttribute(cachedAX, attribute: kAXSubroleAttribute as CFString)
+                let axTitle = copyStringAttribute(cachedAX, attribute: kAXTitleAttribute as CFString) ?? ""
+                if !isEligibleAXWindow(
+                    role: role,
+                    subrole: subrole,
+                    title: axTitle,
+                    frame: meta.frame,
+                    isMinimized: isMinimized,
+                    isHidden: isHidden,
+                    meta: meta
+                ) {
+                    cachedAXWindows.removeValue(forKey: meta.id)
+                    continue
+                }
+            }
+
+            // Skip empty-titled invisible helper windows with no Space membership
+            if spaceIDs.isEmpty && !isOnScreen && !isMinimized && !isHidden && meta.title.isEmpty {
+                continue
+            }
+
             let isFullscreen = cachedAX.flatMap { copyBoolAttribute($0, attribute: "AXFullScreen" as CFString) } ?? false
             let axTitle = cachedAX.flatMap { copyStringAttribute($0, attribute: kAXTitleAttribute as CFString) } ?? ""
             let effectiveTitle = axTitle.isEmpty ? meta.title : axTitle
@@ -259,9 +309,9 @@ final class WindowTracker {
                 spaceID: spaceID,
                 spaceIndex: spaceIndex,
                 isMinimized: isMinimized,
-                isHidden: app.isHidden,
+                isHidden: isHidden,
                 isFullscreen: isFullscreen,
-                isOnScreen: onScreenSet.contains(meta.id),
+                isOnScreen: isOnScreen,
                 axWindow: cachedAX,
                 mruOrder: mru
             )
@@ -432,9 +482,8 @@ final class WindowTracker {
                 markWindowAsMostRecent(wid)
             }
         case kAXWindowCreatedNotification:
-            if let wid = windowID {
-                cachedAXWindows[wid] = element
-            }
+            // Let the debounced snapshot validate eligibility before caching AX references
+            break
         case kAXUIElementDestroyedNotification:
             if let wid = windowID {
                 cachedAXWindows.removeValue(forKey: wid)
@@ -486,6 +535,7 @@ final class WindowTracker {
         title: String,
         frame: CGRect,
         isMinimized: Bool,
+        isHidden: Bool,
         meta: CGWindowMetadata?
     ) -> Bool {
         if let role, role != (kAXWindowRole as String) {
@@ -497,6 +547,8 @@ final class WindowTracker {
                 "AXSystemDialog",
                 "AXSystemFloatingWindow",
                 "AXFloatingWindow",
+                "AXPopover",
+                "AXMenu",
                 "AXSheet",
                 "AXDrawer",
                 "AXHelpTag"
@@ -509,8 +561,13 @@ final class WindowTracker {
             }
         }
 
-        if let meta, meta.layer != 0 {
-            return false
+        if let meta {
+            if meta.layer != 0 {
+                return false
+            }
+            if !isMinimized && !isHidden && meta.alpha <= 0.01 {
+                return false
+            }
         }
 
         if !isMinimized && (frame.width < 60 || frame.height < 40) {
