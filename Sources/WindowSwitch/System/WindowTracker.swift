@@ -232,6 +232,7 @@ final class WindowTracker {
             regularApps.map { ($0.processIdentifier, $0) },
             uniquingKeysWith: { first, _ in first }
         )
+        var attachedChildIDsByPID: [pid_t: Set<CGWindowID>] = [:]
 
         for meta in allCGMetadata {
             guard itemsByID[meta.id] == nil else { continue }
@@ -239,6 +240,22 @@ final class WindowTracker {
             guard let app = targetAppByPID[meta.pid] else { continue }
             guard meta.layer == 0 else { continue }
             guard meta.frame.width >= 70 && meta.frame.height >= 50 else { continue }
+
+            // Skip attached sheets/popovers/drawers belonging to an already-enumerated parent AXWindow
+            if isTrusted {
+                let attachedIDs: Set<CGWindowID>
+                if let cached = attachedChildIDsByPID[meta.pid] {
+                    attachedIDs = cached
+                } else {
+                    let computed = collectAttachedChildWindowIDs(for: meta.pid, in: itemsByID)
+                    attachedChildIDsByPID[meta.pid] = computed
+                    attachedIDs = computed
+                }
+                if attachedIDs.contains(meta.id) {
+                    cachedAXWindows.removeValue(forKey: meta.id)
+                    continue
+                }
+            }
 
             let cachedAX = cachedAXWindows[meta.id]
             let isMinimized = cachedAX.flatMap { copyBoolAttribute($0, attribute: kAXMinimizedAttribute as CFString) } ?? false
@@ -477,9 +494,9 @@ final class WindowTracker {
         defer { scheduleRefresh() }
         switch name {
         case kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification, kAXWindowDeminiaturizedNotification:
-            if let wid = windowID {
-                cachedAXWindows[wid] = element
-                markWindowAsMostRecent(wid)
+            if let resolved = resolveOwningWindowElement(element, fallbackWindowID: windowID) {
+                cachedAXWindows[resolved.windowID] = resolved.element
+                markWindowAsMostRecent(resolved.windowID)
             }
         case kAXWindowCreatedNotification:
             // Let the debounced snapshot validate eligibility before caching AX references
@@ -508,13 +525,75 @@ final class WindowTracker {
         guard pid > 0, AXIsProcessTrusted() else { return }
         let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appElement, 0.08)
-        if let axWin = copyAXElementAttribute(appElement, attribute: kAXFocusedWindowAttribute as CFString)
+        if let rawAXWin = copyAXElementAttribute(appElement, attribute: kAXFocusedWindowAttribute as CFString)
             ?? copyAXElementAttribute(appElement, attribute: kAXMainWindowAttribute as CFString),
-           let wid = PrivateAPIs.shared.windowID(for: axWin) {
-            focusedID = wid
-            cachedAXWindows[wid] = axWin
-            markWindowAsMostRecent(wid)
+           let resolved = resolveOwningWindowElement(rawAXWin, fallbackWindowID: PrivateAPIs.shared.windowID(for: rawAXWin)) {
+            focusedID = resolved.windowID
+            cachedAXWindows[resolved.windowID] = resolved.element
+            markWindowAsMostRecent(resolved.windowID)
         }
+    }
+
+    /// Collects window IDs of attached child sheets/popovers/drawers owned by enumerated AX windows for a PID.
+    private func collectAttachedChildWindowIDs(
+        for pid: pid_t,
+        in itemsByID: [CGWindowID: WindowItem]
+    ) -> Set<CGWindowID> {
+        let attachedChildRoles: Set<String> = [
+            "AXSheet",
+            "AXPopover",
+            "AXDrawer",
+            "AXMenu",
+            "AXHelpTag"
+        ]
+        var result: Set<CGWindowID> = []
+        for item in itemsByID.values where item.pid == pid {
+            guard let axWin = item.axWindow else { continue }
+            AXUIElementSetMessagingTimeout(axWin, 0.08)
+            let children = copyAXElementArrayAttribute(axWin, attribute: kAXChildrenAttribute as CFString)
+            for child in children {
+                let role = copyStringAttribute(child, attribute: kAXRoleAttribute as CFString)
+                let subrole = copyStringAttribute(child, attribute: kAXSubroleAttribute as CFString)
+                if (role.map { attachedChildRoles.contains($0) } ?? false) || subrole == "AXSheet" {
+                    if let childWID = PrivateAPIs.shared.windowID(for: child), childWID != item.id {
+                        result.insert(childWID)
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    /// Resolves an AXSheet notification/focus element to its owning parent AXWindow so sheets never replace parent MRU/focus.
+    private func resolveOwningWindowElement(
+        _ element: AXUIElement,
+        fallbackWindowID: CGWindowID?
+    ) -> (element: AXUIElement, windowID: CGWindowID)? {
+        AXUIElementSetMessagingTimeout(element, 0.08)
+        let role = copyStringAttribute(element, attribute: kAXRoleAttribute as CFString)
+        let subrole = copyStringAttribute(element, attribute: kAXSubroleAttribute as CFString)
+
+        if role == "AXSheet" || subrole == "AXSheet" {
+            var current = element
+            for _ in 0..<4 {
+                guard let parent = copyAXElementAttribute(current, attribute: kAXParentAttribute as CFString) else {
+                    break
+                }
+                AXUIElementSetMessagingTimeout(parent, 0.08)
+                let parentRole = copyStringAttribute(parent, attribute: kAXRoleAttribute as CFString)
+                if parentRole == (kAXWindowRole as String),
+                   let parentWID = PrivateAPIs.shared.windowID(for: parent) {
+                    return (parent, parentWID)
+                }
+                current = parent
+            }
+            return nil
+        }
+
+        guard let wid = fallbackWindowID ?? PrivateAPIs.shared.windowID(for: element) else {
+            return nil
+        }
+        return (element, wid)
     }
 
     // MARK: - Helpers
