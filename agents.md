@@ -13,7 +13,7 @@
 - **對外開源發佈流程**：
   - 更新 `Resources/Info.plist` 的 `CFBundleShortVersionString` 與 `CFBundleVersion`。
   - 執行 `./scripts/package-release.sh`（預設 ad-hoc 簽章 `-`，產出 Universal `arm64 + x86_64` 的 `.dmg`、`.zip` 與 `SHA256SUMS.txt`）。
-  - 提交推送至 `main` 後，使用 `gh release create vX.Y.Z build/Window-Switch-vX.Y.Z-universal.dmg build/Window-Switch-vX.Y.Z-universal.zip build/SHA256SUMS.txt --latest` 發佈（無公證版本首次安裝需 `xattr -cr "/Applications/Window Switch.app"`）。
+  - 提交推送至 `main` 後，使用 `gh release create vX.Y.Z build/Window-Switch-vX.Y.Z-universal.dmg build/Window-Switch-vX.Y.Z-universal.zip build/SHA256SUMS.txt --latest` 發佈。現階段維持 ad-hoc 簽章，尚未經 Apple 公證。首次開啟若遭 macOS 攔截，使用者可在確認下載來源後，前往「系統設定 → 隱私權與安全性」選擇「仍要打開」（Open Anyway）。
 - **授權與原創規範**：本專案採 **MIT** 授權。可借鑑其他視窗切換工具的功能與互動概念，但所有程式碼與視覺素材皆須獨立從頭實作，**嚴禁複製或改寫 GPL 授權專案（例如 `alt-tab-macos`）的原始碼或資源**。
 - 後續若有需求變更、架構調整或版本發佈，必須同步更新本文件。
 
@@ -167,6 +167,10 @@ WindowSwitch/
   - 已透過 `URLSession` 查詢 `https://api.github.com/repos/TzeY11/window-switch/releases/latest`，與 `Info.plist` 的 `CFBundleShortVersionString` 進行語意化版本比對（`UpdateChecker.swift`）。
   - 支援啟動後背景檢查（每 24 小時節流，可於設定頁開關）與 Menu Bar / 設定頁手動點選「Check for Updates…」。
   - 發現新版本時彈出更新視窗（含原生區塊級 Markdown Release Notes 渲染、優先下載 Universal `.dmg` / 查看 GitHub Release / 略過此版本 / 稍後提醒），並在 Menu Bar 標示有更新可用（`UpdateAvailableView.swift`）。
+- [ ] **Developer ID 正式簽章與 Apple 公證（延至開發下一款 App 時再導入）**
+  - 屆時再加入 Apple Developer Program，建立可供多款 App 共用的發佈流程，並整合至 Window Switch 的 `scripts/package-release.sh`。
+  - 使用 Developer ID Application 憑證簽章，啟用 Hardened Runtime 與安全時間戳記，透過 `notarytool` 提交公證，再用 `stapler` 附加並驗證公證票據。
+  - 驗收時從 GitHub 下載 DMG 與 ZIP，確認兩種安裝方式在 macOS 預設安全設定下皆可正常開啟，無需「仍要打開」或終端機指令。保留輔助使用與螢幕錄製的授權引導。
 - [ ] **App 內自動原地更新（Phase 2：Sparkle 2，未來進階選項）**
   - 待有需要或具備 Developer ID 簽章公證後，可升級整合 **Sparkle 2**（`appcast.xml` + EdDSA 簽章）實現自動下載與原地更新重啟。
 - [ ] **Window Switch 自身視窗的 ``Cmd + ` `` 行為調整**
