@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g transform="translate(664 320) scale(0.88)" fill="#212126" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Ringed tail peeking out behind the left cheek -->
+    <path stroke="#fff" stroke-width="8" d="M-94 70 C-145 71 -227 69 -241 3 C-254 -55 -201 -79 -173 -35 Q-154 0 -99 7 Z"/>
+    <path fill="#bbbcc1" d="M-240 10 Q-216 -23 -174 -36 Q-166 -21 -152 -12 Q-197 -1 -219 44 Q-235 30 -240 10 Z M-184 62 Q-178 21 -129 -1 L-109 5 L-119 24 Q-147 39 -148 69 Z"/>
+    <!-- Pale ear rims, charcoal crown and broad cheek ruffs -->
+    <path stroke="#ededee" stroke-width="9" d="M-105 -27 Q-145 -80 -124 -120 Q-102 -135 -56 -85 H56 Q102 -135 124 -120 Q145 -80 105 -27 Z"/>
+    <path fill="#101013" d="M-108 -49 Q-129 -86 -117 -107 Q-96 -107 -78 -76 Z M108 -49 Q129 -86 117 -107 Q96 -107 78 -76 Z"/>
+    <path fill="#86868c" stroke="#eeedef" stroke-width="5" d="M-128 -2 C-119 -68 -78 -101 0 -101 S119 -68 128 -2 L143 20 L134 19 L141 39 Q97 82 0 89 Q-97 82 -141 39 L-134 19 L-143 20 Z"/>
+    <path fill="#55555c" d="M-111 -46 Q-78 -99 0 -99 Q78 -99 111 -46 Q77 -62 58 -49 L65 -60 Q27 -56 11 -26 L0 1 L-11 -26 Q-27 -56 -65 -60 L-58 -49 Q-77 -62 -111 -46 Z"/>
+    <!-- Paired ivory brows on either side of the dark bridge -->
+    <path fill="#f6f5f2" d="M0 83 Q-97 82 -137 37 L-127 31 L-136 20 Q-111 -27 -46 -35 L-52 -43 Q-32 -43 -23 -34 L-23 -48 Q-9 -40 0 1 Q9 -40 23 -48 L23 -34 Q32 -43 52 -43 L46 -35 Q111 -27 136 20 L127 31 L137 37 Q97 82 0 83 Z"/>
+    <path fill="#222226" d="M0 -45 Q6 -19 15 -9 C45 -39 89 -7 121 16 Q115 59 54 58 Q0 98 -54 58 Q-115 59 -121 16 C-89 -7 -45 -39 -15 -9 Q-6 -19 0 -45 Z"/>
+    <g fill="#060609" stroke="#4b4a50" stroke-width="3">
+      <circle cx="-45" cy="6" r="17"/><circle cx="45" cy="6" r="17"/>
+    </g>
+    <g fill="#fff">
+      <circle cx="-51" cy="0" r="6"/><circle cx="39" cy="0" r="6"/>
+      <circle cx="-39" cy="12" r="2.5"/><circle cx="51" cy="12" r="2.5"/>
+    </g>
+    <!-- Two soft muzzle pads, tapered bridge and glossy nose -->
+    <path fill="#faf9f6" d="M0 48 C-37 5 -72 49 -46 68 Q-27 86 0 83 Q27 86 46 68 C72 49 37 5 0 48 Z"/>
+    <path fill="#515158" d="M-20 55 Q0 -7 20 55 Z"/>
+    <path fill="#0c0c0e" d="M-23 56 C-23 37 23 37 23 56 C23 80 -23 80 -23 56 Z"/>
+    <ellipse cx="-3" cy="50" rx="11" ry="3.5" fill="#77777e"/>
+    <!-- Paws curled over the title bar -->
+    <path stroke="#fff" stroke-width="8" d="M-134 86 C-134 42 -68 42 -68 86 C-68 126 -134 126 -134 86 Z M134 86 C134 42 68 42 68 86 C68 126 134 126 134 86 Z"/>
+    <path fill="none" stroke="#aaaab0" stroke-width="5" d="M-112 108 V97 M-91 108 V97 M112 108 V97 M91 108 V97"/>
+  </g>
+</svg>

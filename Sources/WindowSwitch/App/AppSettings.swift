@@ -62,6 +62,7 @@ final class AppSettings: ObservableObject {
         static let automaticallyCheckForUpdates = "ws.automaticallyCheckForUpdates"
         static let skippedUpdateVersion = "ws.skippedUpdateVersion"
         static let lastUpdateCheckDate = "ws.lastUpdateCheckDate"
+        static let showInDock = "ws.showInDock"
     }
 
     private let defaults: UserDefaults
@@ -103,6 +104,12 @@ final class AppSettings: ObservableObject {
     @Published var automaticallyCheckForUpdates: Bool {
         didSet {
             defaults.set(automaticallyCheckForUpdates, forKey: Keys.automaticallyCheckForUpdates)
+        }
+    }
+
+    @Published var showInDock: Bool {
+        didSet {
+            defaults.set(showInDock, forKey: Keys.showInDock)
         }
     }
 
@@ -161,6 +168,7 @@ final class AppSettings: ObservableObject {
         } else {
             self.automaticallyCheckForUpdates = true
         }
+        self.showInDock = defaults.bool(forKey: Keys.showInDock)
         self.skippedUpdateVersion = defaults.string(forKey: Keys.skippedUpdateVersion)
         self.lastUpdateCheckDate = defaults.object(forKey: Keys.lastUpdateCheckDate) as? Date
         self.launchAtLogin = (SMAppService.mainApp.status == .enabled)

@@ -35,6 +35,7 @@ cp "$BIN_PATH" "$STAGED_APP/Contents/MacOS/$EXECUTABLE_NAME"
 chmod +x "$STAGED_APP/Contents/MacOS/$EXECUTABLE_NAME"
 cp "$ROOT_DIR/Resources/Info.plist" "$STAGED_APP/Contents/Info.plist"
 printf "APPL????" > "$STAGED_APP/Contents/PkgInfo"
+"$ROOT_DIR/scripts/compile-icon.sh" "$STAGED_APP/Contents/Resources"
 
 xattr -cr "$STAGED_APP"
 

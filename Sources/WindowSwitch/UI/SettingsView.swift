@@ -48,7 +48,7 @@ private struct GeneralSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("Startup") {
+            Section("Startup & Dock") {
                 Toggle("Launch Window Switch at login", isOn: Binding(
                     get: { settings.launchAtLogin },
                     set: { settings.setLaunchAtLogin($0) }
@@ -59,6 +59,11 @@ private struct GeneralSettingsTab: View {
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
+
+                Toggle("Show Window Switch in Dock", isOn: $settings.showInDock)
+                Text("Menu Bar icon stays available either way. When enabled, clicking the Dock icon opens Settings.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Panel Show Delay") {

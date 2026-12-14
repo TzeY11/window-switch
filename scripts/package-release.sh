@@ -51,6 +51,7 @@ cp "$BIN_PATH" "$STAGED_APP/Contents/MacOS/$EXECUTABLE_NAME"
 chmod +x "$STAGED_APP/Contents/MacOS/$EXECUTABLE_NAME"
 cp "$PLIST_PATH" "$STAGED_APP/Contents/Info.plist"
 printf "APPL????" > "$STAGED_APP/Contents/PkgInfo"
+"$ROOT_DIR/scripts/compile-icon.sh" "$STAGED_APP/Contents/Resources"
 
 xattr -cr "$STAGED_APP"
 echo "==> Signing staged release app with identity: ${RELEASE_SIGN_IDENTITY}"

@@ -4,11 +4,18 @@
 
 ---
 
-## 0. 開發流程規範
+## 0. 開發與發佈規範
 
-- **目前狀態**：初版核心功能與 `Window Switch.app` 打包已完成並通過 Release 編譯與簽章驗證。
-- 本機打包將簽章後的 App 放在使用者 Library/Application Support/WindowSwitch/Builds 下，於專案 build/ 建立連結並驗證，以避免同步服務重新附加 FinderInfo。
-- 後續若有需求變更或架構調整，必須同步更新本文件。
+- **目前狀態**：目前已發佈至 **`v0.1.4`**（build `5`，GitHub：`https://github.com/TzeY11/window-switch`，MIT 授權），核心視窗切換、App 內更新檢查與本機 / Universal 打包流程皆已驗證完成。
+- **本機開發建置與測試**：
+  - 執行 `./scripts/build-app.sh release`：自動優先使用本機 `Window Switch Local Dev` 憑證簽章，將簽章後的 App 放在 `~/Library/Application Support/WindowSwitch/Builds/<hash>/Window Switch.app`，並於專案 `build/Window Switch.app` 建立符號連結以保留 Accessibility / Screen Recording 權限、避免同步服務附加 FinderInfo。
+  - 測試新版時先從 Menu Bar 退出舊進程，再執行 `open "build/Window Switch.app"`。
+- **對外開源發佈流程**：
+  - 更新 `Resources/Info.plist` 的 `CFBundleShortVersionString` 與 `CFBundleVersion`。
+  - 執行 `./scripts/package-release.sh`（預設 ad-hoc 簽章 `-`，產出 Universal `arm64 + x86_64` 的 `.dmg`、`.zip` 與 `SHA256SUMS.txt`）。
+  - 提交推送至 `main` 後，使用 `gh release create vX.Y.Z build/Window-Switch-vX.Y.Z-universal.dmg build/Window-Switch-vX.Y.Z-universal.zip build/SHA256SUMS.txt --latest` 發佈（無公證版本首次安裝需 `xattr -cr "/Applications/Window Switch.app"`）。
+- **授權與原創規範**：本專案採 **MIT** 授權。可借鑑其他視窗切換工具的功能與互動概念，但所有程式碼與視覺素材皆須獨立從頭實作，**嚴禁複製或改寫 GPL 授權專案（例如 `alt-tab-macos`）的原始碼或資源**。
+- 後續若有需求變更、架構調整或版本發佈，必須同步更新本文件。
 
 ---
 
@@ -81,28 +88,36 @@
   - 選中卡片具備清晰的高亮外框與視覺焦點。
 - **多螢幕顯示位置**：
   - 面板顯示在**目前焦點視窗所在的螢幕**中央。
-- **Menu Bar 常駐**：
-  - 以 `LSUIElement = true` 執行（不顯示在 Dock），於系統 Menu Bar 提供狀態圖示與選單（開啟設定、權限狀態、重新整理快取、退出）。
+- **Menu Bar 與 Dock 常駐**：
+  - 保留 `LSUIElement = true` 以避免冷啟動閃爍，並於啟動與設定變更時動態切換 `ActivationPolicy`（預設只顯示 Menu Bar，保留使用者已儲存的 Dock 偏好，可於設定頁開關「Show Window Switch in Dock」）。
+  - 點擊 Dock 圖示透過 `applicationShouldHandleReopen` 開啟或置前設定／權限引導視窗；關閉視窗不退出 App。
+  - Menu Bar 使用與 App 圖示一致的原創分層視窗模板圖示（`MenuBarIcon.swift`，`isTemplate = true`，自動適配淺色／深色選單列；有可用更新時右上角顯示小紅點／指示點，缺權限時顯示警示符號）。
+- **自適應淺色／深色 App 圖示**：
+  - 系列產品共用原創小浣熊標記（`Resources/AppIcon.icon/Assets/raccoon.svg`），採用北美浣熊的自然臉部特徵，包含灰色額頭、白眉、橫跨鼻樑的黑色眼罩、白色口鼻部與黑鼻頭，保留帶高光的圓眼和環紋尾巴。小浣熊趴在前景視窗上緣，雙爪搭在標題列，藍色窗格保持留白，後窗省略控制點並避開前窗以保持透明模式清晰。選單列維持簡化雙窗輪廓。
+  - 原創分層 Icon Composer 原始碼位於 `Resources/AppIcon.icon/`（`icon.json` + 向量 SVG 圖層），透過 `scripts/compile-icon.sh` 呼叫 `actool` 編譯出支援 macOS 26+ 原生淺色（Default）、深色（Dark）、透明／著色（Clear / Tinted）的 `Assets.car`，以及 macOS 14–15 回退用的 `AppIcon.icns`，並同步提供預編譯備份於 `Resources/CompiledIcon/` 以相容無 Xcode 環境。修改圖示後執行 `./scripts/compile-icon.sh` 更新備份，無 actool 且輸出為備份目錄時直接沿用現有檔案。
 - **權限引導頁**：
   - 啟動時檢查 **Accessibility（輔助使用）** 與 **Screen Recording（螢幕錄製）** 權限；若缺少權限，顯示清楚的引導視窗與一鍵開啟系統設定按鈕，並自動偵測授權狀態變化。
 - **設定視窗（Settings）**：
-  - **一般**：開機自啟（Launch at Login）、面板顯示延遲（預設 `90ms`，可調 `0ms` ~ `300ms`）。
+  - **一般**：開機自啟（Launch at Login）、Dock 欄顯示開關（Show Window Switch in Dock）、面板顯示延遲（預設 `90ms`，可調 `0ms` ~ `300ms`）、自動檢查更新開關與立即檢查按鈕。
   - **外觀**：卡片尺寸（小 / 中 / 大）與每排最大欄數。
   - **排除清單（黑名單）**：指定不納入視窗切換清單的 App（依 Bundle ID）。
+- **更新提示視窗（Update Available）**：
+  - 發現新版本時顯示版本差異、發佈日期、原生區塊級 Markdown 渲染的 Release Notes（支援標題、清單、編號步驟、程式碼方塊與行內格式），以及下載 `.dmg` / 查看 GitHub / 略過此版本 / 稍後提醒操作。
 
 ---
 
-## 5. 預定模組架構
+## 5. 目前模組架構
 
 ```text
 WindowSwitch/
 ├── Package.swift
 ├── scripts/
 │   ├── build-app.sh                 # 建置並打包本機開發用 Window Switch.app
+│   ├── compile-icon.sh              # 以 actool 編譯 AppIcon.icon（無 Xcode 時回退至預編譯產物）
 │   └── package-release.sh           # 打包對外發佈用 .dmg / .zip 與 SHA256SUMS.txt
 ├── Sources/WindowSwitch/
 │   ├── App/
-│   │   ├── WindowSwitchApp.swift    # 入口、AppDelegate、Menu Bar 管理
+│   │   ├── WindowSwitchApp.swift    # 入口、AppDelegate、Menu Bar 與 Dock 生命週期管理
 │   │   └── AppSettings.swift        # UserDefaults 設定與排除清單
 │   ├── System/
 │   │   ├── PermissionsManager.swift # Accessibility / Screen Recording 檢查與引導
@@ -113,15 +128,18 @@ WindowSwitch/
 │   │   ├── ThumbnailCache.swift     # ScreenCaptureKit 背景快取 + 呼出即時刷新
 │   │   └── UpdateChecker.swift      # GitHub Releases API 版本比對、24 小時背景檢查與略過版本管理
 │   ├── UI/
+│   │   ├── MenuBarIcon.swift             # 原創分層視窗 Menu Bar 模板圖示（自動適配深淺選單列）
 │   │   ├── SwitcherPanelController.swift # NSPanel 管理、焦點螢幕定位、防閃爍延遲控制
 │   │   ├── SwitcherView.swift            # SwiftUI 網格縮略圖介面與卡片樣式
 │   │   ├── OnboardingView.swift          # 權限引導視窗
-│   │   ├── SettingsView.swift            # 設定視窗（開機自啟、外觀、延遲、黑名單、更新檢查）
-│   │   └── UpdateAvailableView.swift     # 新版本更新提示視窗（Release Notes、下載、略過版本）
+│   │   ├── SettingsView.swift            # 設定視窗（開機自啟、Dock 顯示、外觀、延遲、黑名單、更新檢查）
+│   │   └── UpdateAvailableView.swift     # 新版本更新提示視窗（區塊級 Markdown Release Notes、下載、略過版本）
 │   └── Models/
 │       └── WindowItem.swift         # 視窗資料模型（id、pid、title、space、minimized、thumbnail）
 └── Resources/
-    └── Info.plist                   # LSUIElement、權限說明、Bundle 資訊
+    ├── AppIcon.icon/                # Icon Composer 分層圖示原始檔（淺色 / 深色 / 透明著色自適應）
+    ├── CompiledIcon/                # 預編譯 Assets.car 與 AppIcon.icns（無 Xcode 環境回退用）
+    └── Info.plist                   # LSUIElement、CFBundleIconName/File、權限說明、Bundle 資訊
 ```
 
 ---
@@ -134,6 +152,13 @@ WindowSwitch/
 - **穩定性優先**：所有非公開 API 皆以動態載入與安全解包實作；當 App 無回應或 `AXUIElement` 超時時使用短逾時保護，避免卡住快捷鍵事件流（`CGEventTap` 若超時會被系統停用，需監聽 `tapDisabledByTimeout` 並自動重啟）。
 - **資源控制**：縮略圖限制適當解析度（如寬度 ~480–640px 對應 Retina 顯示），自動回收已關閉視窗的快取，維持低記憶體佔用。
 
+### 已驗證的 macOS 實務防坑規則（勿回退）
+- **無效 PID 與啟動安全（`v0.1.1`）**：`NSWorkspace.shared.runningApplications` 可能同時包含多個 `processIdentifier <= 0`（如 `-1`）的未啟動／休眠 App 紀錄。建立 PID 索引必須過濾 `pid > 0` 並使用 `Dictionary(..., uniquingKeysWith:)`；螢幕定位不可對 `NSScreen.screens` 使用強制下標 `[0]`；App 入口須以 `withExtendedLifetime(delegate)` 保護 `AppDelegate` 在 Release 最佳化下的生命週期。
+- **過濾隱藏／已關閉的內部輔助彈窗（`v0.1.2`）**：排除當前活躍 Space 上非最小化、非隱藏 App 卻 `isOnScreen == false` 的重用彈窗（如 Chrome 網址列下拉選單、WeChat 隱藏彈窗），以及非最小化／非隱藏且不在 SkyLight `opt=0x2` 有效視窗清單內的視窗、`AXPopover` / `AXMenu` 與 `alpha <= 0.01` 視窗；不要在 `kAXWindowCreatedNotification` 無條件寫入 `cachedAXWindows`。
+- **附屬 Modal Sheet 與可靠切窗置前（`v0.1.3`）**：
+  - `AXSheet`（如 Surge 的 Edit Proxy 視窗）不會出現在 `kAXWindowsAttribute`，但會在 `CGWindowList` 顯示為獨立 `layer=0` 視窗。`WindowTracker` Step 2 補漏必須按需檢查已列舉父視窗的 `kAXChildrenAttribute`，排除附屬的 `AXSheet` / `AXPopover` / `AXDrawer` / `AXMenu` / `AXHelpTag`，並將 `AXSheet` 焦點通知沿 `kAXParentAttribute` 回溯到父視窗以維持正確 MRU 與 `focusedID`。
+  - 在 macOS 14+／27 上，僅呼叫 SkyLight `_SLPSSetFrontProcessWithOptions` + `SLPSPostEventRecordTo`（若未搭配成功的 `AXRaise`）以及由背景 accessory App 呼叫 `NSRunningApplication.activate()`，可能不會將目標視窗排到當前前景 App 之上。`WindowActivator` 必須偵測附屬 `AXSheet`（以 Sheet 的 `windowID` 執行 SkyLight 聚焦，並同步對父視窗與 Sheet 執行 `AXRaise`），且在 `axWindow == nil`、`AXRaise` 失敗、或 35ms 後驗證最頂層 `layer=0` 視窗仍非目標視窗時，自動升級以 `kAXFrontmostAttribute = true` 強制置前並重申 `AXRaise`（同時在正常路徑保持多視窗 App 只抬升單一視窗）。
+
 ---
 
 ## 7. 待辦事項（Roadmap / TODO）
@@ -141,9 +166,11 @@ WindowSwitch/
 - [x] **App 內新版本更新提示（Phase 1：GitHub Releases API 輕量檢查）**
   - 已透過 `URLSession` 查詢 `https://api.github.com/repos/TzeY11/window-switch/releases/latest`，與 `Info.plist` 的 `CFBundleShortVersionString` 進行語意化版本比對（`UpdateChecker.swift`）。
   - 支援啟動後背景檢查（每 24 小時節流，可於設定頁開關）與 Menu Bar / 設定頁手動點選「Check for Updates…」。
-  - 發現新版本時彈出更新視窗（含 Release Notes、優先下載 Universal `.dmg` / 查看 GitHub Release / 略過此版本 / 稍後提醒），並在 Menu Bar 標示有更新可用（`UpdateAvailableView.swift`）。
+  - 發現新版本時彈出更新視窗（含原生區塊級 Markdown Release Notes 渲染、優先下載 Universal `.dmg` / 查看 GitHub Release / 略過此版本 / 稍後提醒），並在 Menu Bar 標示有更新可用（`UpdateAvailableView.swift`）。
 - [ ] **App 內自動原地更新（Phase 2：Sparkle 2，未來進階選項）**
   - 待有需要或具備 Developer ID 簽章公證後，可升級整合 **Sparkle 2**（`appcast.xml` + EdDSA 簽章）實現自動下載與原地更新重啟。
+- [ ] **Window Switch 自身視窗的 ``Cmd + ` `` 行為調整**
+  - 目前焦點位於 `Window Switch Settings` 時因排除自身 `ownPID` 會直接結束觸發；待確認要將自身正常視窗（Settings / Onboarding / Update，排除切換面板本身）納入清單，或在自身前景時放行／回退至上一個前景 App。
 - [ ] **多組自定義快捷鍵（Custom Shortcuts）**
   - 允許使用者在設定頁自訂並新增多組觸發快捷鍵（不再限於預設的 `Cmd + Tab` 與 ``Cmd + ` ``）。
   - 每組快捷鍵可獨立配置篩選範圍（全部視窗 / 當前 App / 僅當前螢幕 / 僅當前 Space）與放開按鍵後的行為（直接聚焦切換 / 保持面板開啟 / 進入搜尋模式）。
@@ -156,7 +183,7 @@ WindowSwitch/
   - 除預設的 **縮略圖網格（Thumbnails）** 外，額外支援 **App 圖示模式（App Icons）** 與 **精簡標題列表（Titles）** 樣式，並可依不同快捷鍵個別覆寫樣式。
 - [ ] **面板內視窗快速管理動作（Quick Window Actions）**
   - 選中視窗卡片時，可透過快捷鍵（如 `W` 關閉視窗、`M` 最小化、`H` 隱藏、`Q` 退出該 App）或卡片操作鈕直接管理視窗（可在設定頁開關）。
-- [ ] **Dock 欄顯示與專屬 App 圖示（`AppIcon.icns`）**
-  - 將設計好的 PNG 圖示裁切為 macOS 原生超橢圓（Squircle）並產生全解析度 `AppIcon.icns`，配置 `Info.plist` 的 `CFBundleIconFile` 並整合至 `scripts/build-app.sh` 與 `scripts/package-release.sh`。
-  - 支援在 Dock 欄顯示並從 Dock 點擊開啟 App（調整 `LSUIElement` / `ActivationPolicy`，處理 `applicationShouldHandleReopen` 點擊行為，並保留 Menu Bar 圖示與於設定頁控制 Dock 顯示的彈性）。
+- [x] **Dock 欄顯示與專屬自適應 App 圖示（`AppIcon.icon` / `Assets.car` / `AppIcon.icns`）**
+  - 已建立原創分層 `Resources/AppIcon.icon` 並以 `actool` 編譯產出支援 macOS 26+ 原生淺色／深色／透明著色自動切換的 `Assets.car` 及 macOS 14–15 回退用的 `AppIcon.icns`，配置 `CFBundleIconName` / `CFBundleIconFile` 並透過 `scripts/compile-icon.sh` 整合至 `scripts/build-app.sh` 與 `scripts/package-release.sh`。
+  - 已加入配套原創 Menu Bar 模板圖示（`MenuBarIcon.swift`）、Dock 顯示開關（`showInDock`，設定頁可隨時切換）、`applicationShouldHandleReopen` 點擊開啟設定視窗與標準主選單列支援。
 

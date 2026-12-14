@@ -1,0 +1,134 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.98431,0.98824,0.99608,1.00000",
+          "srgb:0.89412,0.91765,0.95294,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.16863,0.17647,0.20784,1.00000",
+          "srgb:0.07059,0.07451,0.09020,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Mascot",
+      "layers": [
+        {
+          "name": "Raccoon",
+          "image-name": "raccoon.svg",
+          "glass": false
+        }
+      ],
+      "specular": false,
+      "shadow": { "kind": "neutral", "opacity": 0.28 }
+    },
+    {
+      "name": "FrontWindowGroup",
+      "layers": [
+        {
+          "name": "FrontWindowPane",
+          "image-name": "front-pane.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.16078,0.58039,1.00000,1.00000",
+                  "srgb:0.00000,0.40000,0.93333,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.25882,0.66667,1.00000,1.00000",
+                  "srgb:0.04706,0.47059,0.97647,1.00000"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FrontWindowFrame",
+          "image-name": "front-window.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.17647,0.19608,0.24314,1.00000",
+                  "srgb:0.09412,0.10588,0.13725,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.97647,0.98431,0.99608,1.00000",
+                  "srgb:0.84706,0.87059,0.91765,1.00000"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "combined",
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.45
+      }
+    },
+    {
+      "name": "BackWindowGroup",
+      "layers": [
+        {
+          "name": "BackWindow",
+          "image-name": "back-window.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.67451,0.73725,0.83137,1.00000",
+                  "srgb:0.49020,0.56471,0.68235,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.32549,0.34510,0.39608,1.00000",
+                  "srgb:0.22745,0.24314,0.28627,1.00000"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "combined",
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.25
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

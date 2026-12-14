@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 @main
@@ -6,7 +7,7 @@ import SwiftUI
 struct WindowSwitchMain {
     static func main() {
         let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
+        app.setActivationPolicy(AppSettings.shared.showInDock ? .regular : .accessory)
         let delegate = AppDelegate()
         app.delegate = delegate
         withExtendedLifetime(delegate) {
@@ -32,14 +33,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
     private var updateWindow: NSWindow?
+    private var cancellables: Set<AnyCancellable> = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        setupMainMenu()
         setupStatusBarItem()
+        observeSettings()
         setupCoreServices()
 
         if !permissions.allGranted {
             showOnboardingWindow()
         }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !permissions.allGranted {
+            showOnboardingWindow()
+            return true
+        }
+
+        if let visibleWindow = [settingsWindow, updateWindow, onboardingWindow]
+            .compactMap({ $0 })
+            .first(where: { $0.isVisible }) {
+            NSApp.activate(ignoringOtherApps: true)
+            visibleWindow.makeKeyAndOrderFront(nil)
+            return true
+        }
+
+        showSettingsWindow()
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -92,6 +118,113 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStatusIcon()
     }
 
+    private func observeSettings() {
+        settings.$showInDock
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] showInDock in
+                self?.applyDockVisibility(showInDock)
+            }
+            .store(in: &cancellables)
+    }
+
+    private func applyDockVisibility(_ showInDock: Bool) {
+        let targetPolicy: NSApplication.ActivationPolicy = showInDock ? .regular : .accessory
+        guard NSApp.activationPolicy() != targetPolicy else { return }
+
+        let activeWindow = NSApp.keyWindow ?? settingsWindow
+        NSApp.setActivationPolicy(targetPolicy)
+
+        // Switching activation policy can drop key status from the open Settings window;
+        // restore focus on the next runloop turn so the window never disappears under the user.
+        if let activeWindow, activeWindow.isVisible {
+            DispatchQueue.main.async {
+                NSApp.activate(ignoringOtherApps: true)
+                activeWindow.makeKeyAndOrderFront(nil)
+            }
+        }
+    }
+
+    private func setupMainMenu() {
+        let mainMenu = NSMenu()
+
+        // App menu
+        let appMenuItem = NSMenuItem()
+        let appMenu = NSMenu()
+        let settingsItem = NSMenuItem(
+            title: "Settings…",
+            action: #selector(openSettingsAction),
+            keyEquivalent: ","
+        )
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+
+        let checkUpdatesItem = NSMenuItem(
+            title: "Check for Updates…",
+            action: #selector(checkForUpdatesAction),
+            keyEquivalent: ""
+        )
+        checkUpdatesItem.target = self
+        appMenu.addItem(checkUpdatesItem)
+
+        appMenu.addItem(.separator())
+        appMenu.addItem(
+            NSMenuItem(
+                title: "Hide Window Switch",
+                action: #selector(NSApplication.hide(_:)),
+                keyEquivalent: "h"
+            )
+        )
+        let hideOthersItem = NSMenuItem(
+            title: "Hide Others",
+            action: #selector(NSApplication.hideOtherApplications(_:)),
+            keyEquivalent: "h"
+        )
+        hideOthersItem.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(hideOthersItem)
+        appMenu.addItem(
+            NSMenuItem(
+                title: "Show All",
+                action: #selector(NSApplication.unhideAllApplications(_:)),
+                keyEquivalent: ""
+            )
+        )
+        appMenu.addItem(.separator())
+        let quitItem = NSMenuItem(
+            title: "Quit Window Switch",
+            action: #selector(quitAction),
+            keyEquivalent: "q"
+        )
+        quitItem.target = self
+        appMenu.addItem(quitItem)
+        appMenuItem.submenu = appMenu
+        mainMenu.addItem(appMenuItem)
+
+        // Edit menu (enables Cmd+C/V/X/A in Settings text fields)
+        let editMenuItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"))
+        editMenu.addItem(NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "Z"))
+        editMenu.addItem(.separator())
+        editMenu.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        editMenu.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        editMenu.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        editMenu.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+
+        // Window menu (enables Cmd+W / Cmd+M)
+        let windowMenuItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
+        windowMenu.addItem(NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+
+        NSApp.mainMenu = mainMenu
+        NSApp.windowsMenu = windowMenu
+    }
+
     // MARK: - Menu Bar
 
     private func setupStatusBarItem() {
@@ -107,22 +240,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateStatusIcon() {
         guard let button = statusItem?.button else { return }
-        let symbolName: String
-        let tooltip: String
         if !permissions.allGranted {
-            symbolName = "exclamationmark.triangle"
-            tooltip = "Window Switch — Permissions Required"
+            let image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Window Switch — Permissions Required")
+            image?.isTemplate = true
+            button.image = image
+            button.toolTip = "Window Switch — Permissions Required"
         } else if let update = updateChecker.availableUpdate, updateChecker.hasUnignoredUpdate {
-            symbolName = "macwindow.on.rectangle"
-            tooltip = "Window Switch — Update v\(update.version) Available"
+            button.image = MenuBarIcon.makeStatusIcon(hasUpdateBadge: true)
+            button.toolTip = "Window Switch — Update v\(update.version) Available"
         } else {
-            symbolName = "macwindow.on.rectangle"
-            tooltip = "Window Switch — Active"
+            button.image = MenuBarIcon.makeStatusIcon(hasUpdateBadge: false)
+            button.toolTip = "Window Switch — Active"
         }
-        let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Window Switch")
-        image?.isTemplate = true
-        button.image = image
-        button.toolTip = tooltip
     }
 
     func menuWillOpen(_ menu: NSMenu) {

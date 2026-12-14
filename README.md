@@ -17,6 +17,7 @@ Built with native **Swift + AppKit / SwiftUI + ScreenCaptureKit** for near-zero 
 - **Anti-Flicker Show Delay**: Built-in 90 ms show delay (configurable `0–300 ms`) so rapid `Cmd + Tab` taps switch immediately without flashing the overlay.
 - **Native Floating Grid Overlay**: Centered on the focused window's display with macOS vibrancy (`NSVisualEffectView`), full-screen Space support, arrow-key grid navigation, mouse click selection, and `Esc` cancel.
 - **Menu Bar Utility**: Runs quietly in the menu bar (`LSUIElement`) with Settings for Launch at Login, show delay, card size, max columns, and an excluded-app blacklist.
+- **Optional Dock icon** — Turn on **Settings → General → Show Window Switch in Dock** to open Settings from the Dock. The menu bar icon stays available and shows a dot when an update is available.
 
 ---
 
