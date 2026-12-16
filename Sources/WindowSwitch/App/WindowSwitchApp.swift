@@ -96,10 +96,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         permissions.onScreenRecordingGranted = { [weak self] in
             self?.thumbnailCache.startBackgroundCaching()
-            self?.thumbnailCache.refreshAllNow()
             self?.updateStatusIcon()
         }
 
+        observeCaptureSuspension()
         permissions.startMonitoring()
 
         if permissions.hasScreenRecording {
@@ -116,6 +116,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateChecker.startAutomaticChecks()
 
         updateStatusIcon()
+    }
+
+    private func observeCaptureSuspension() {
+        // Sleep, screen power and lock can overlap. Resume only after all have cleared.
+        let workspace = NSWorkspace.shared.notificationCenter
+        let pairs: [(NotificationCenter, Notification.Name, Notification.Name)] = [
+            (workspace, NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification),
+            (workspace, NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification),
+            (workspace, NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification),
+            (DistributedNotificationCenter.default(), .init("com.apple.screenIsLocked"), .init("com.apple.screenIsUnlocked"))
+        ]
+        for (center, pause, resume) in pairs {
+            center.publisher(for: pause).map { _ in true }
+                .merge(with: center.publisher(for: resume).map { _ in false })
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] paused in
+                    self?.thumbnailCache.setPaused(paused, reason: pause)
+                }
+                .store(in: &cancellables)
+        }
     }
 
     private func observeSettings() {

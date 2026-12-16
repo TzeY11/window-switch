@@ -6,7 +6,7 @@
 
 ## 0. 開發與發佈規範
 
-- **目前狀態**：目前已發佈至 **`v0.1.4`**（build `5`，GitHub：`https://github.com/TzeY11/window-switch`，MIT 授權），核心視窗切換、App 內更新檢查與本機 / Universal 打包流程皆已驗證完成。
+- **目前狀態**：目前已發佈至 **`v0.1.5`**（build `6`，GitHub：`https://github.com/TzeY11/window-switch`，MIT 授權），核心視窗切換、App 內更新檢查與本機 / Universal 打包流程皆已驗證完成。
 - **本機開發建置與測試**：
   - 執行 `./scripts/build-app.sh release`：自動優先使用本機 `Window Switch Local Dev` 憑證簽章，將簽章後的 App 放在 `~/Library/Application Support/WindowSwitch/Builds/<hash>/Window Switch.app`，並於專案 `build/Window Switch.app` 建立符號連結以保留 Accessibility / Screen Recording 權限、避免同步服務附加 FinderInfo。
   - 測試新版時先從 Menu Bar 退出舊進程，再執行 `open "build/Window Switch.app"`。
@@ -70,7 +70,8 @@
 
 ### 3.3 縮略圖擷取與快取策略
 - **背景快取 + 呼出時即時刷新**：
-  - 平時於背景（低優先序、節流更新）針對可見視窗維護記憶體內縮略圖快取（LRU / 依視窗列表自動清理已關閉視窗），確保按下快捷鍵時**幾乎 0 延遲**顯示。
+  - 沿用 WindowTracker 快照，背景只擷取新出現、重新可見及剛失焦且仍可見的視窗，合併 450ms 內的活動；清單未變時不定時截圖。背景保留最近使用的 96 個未排除視窗，並行上限 2。鎖定、休眠或使用者工作階段停用時暫停。
+  - 快速秒切不啟動面板截圖。面板顯示後才非同步更新（並行上限 4），優先補齊可見視窗缺圖，2 秒內重用快取；關閉面板取消剩餘工作。
   - 當視窗被最小化或位於其他 Space 時，保留最後一次擷取的快取縮略圖。
   - 面板呼出時，非同步刷新當前可見視窗的最新縮略圖並平滑更新 UI；若某視窗尚無快取則顯示 App 高解析度圖示佔位。
 

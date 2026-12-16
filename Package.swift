@@ -26,6 +26,7 @@ let package = Package(
                 .linkedFramework("ServiceManagement"),
                 .linkedFramework("Carbon")
             ]
-        )
+        ),
+        .testTarget(name: "WindowSwitchTests", dependencies: ["WindowSwitch"])
     ]
 )

@@ -114,9 +114,6 @@ final class SwitcherPanelController {
 
         isSessionOpen = true
 
-        // Refresh visible thumbnails asynchronously while cached thumbnails show immediately
-        thumbnailCache.refreshForSwitcher(windowIDs: windows.map(\.id))
-
         let delayMs = wasVisible ? 0 : settings.showDelayMs
         if delayMs <= 0 {
             presentPanel(size: layout.panelSize, on: screen)
@@ -324,18 +321,19 @@ final class SwitcherPanelController {
                 panel.animator().alphaValue = 1
             }
             isPanelVisible = true
-            thumbnailCache.setSwitcherVisible(true)
         } else {
             panel.alphaValue = 1
             panel.orderFrontRegardless()
         }
+        // Quick switches that skip the panel never start a preview batch.
+        thumbnailCache.refreshForSwitcher(windowIDs: viewModel.windows.map(\.id))
     }
 
     private func hidePanel() {
         viewModel.hoveredWindowID = nil
         guard isPanelVisible else { return }
         isPanelVisible = false
-        thumbnailCache.setSwitcherVisible(false)
+        thumbnailCache.switcherDidHide()
         panel?.orderOut(nil)
     }
 }

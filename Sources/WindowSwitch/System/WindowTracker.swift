@@ -41,7 +41,6 @@ final class WindowTracker {
             try? await Task.sleep(for: .milliseconds(35))
             guard !Task.isCancelled else { return }
             refreshTask = nil
-            await MainActor.run { ThumbnailCache.shared.scheduleActivityRefresh() }
             await publishSnapshot()
         }
     }
@@ -53,6 +52,7 @@ final class WindowTracker {
         let focus = focusedID ?? windows.first(where: { $0.pid == pid && $0.isOnScreen })?.id
         await MainActor.run {
             WindowCatalog.shared.update(windows, focusedID: focus, spaceCount: summary.totalSpaceCount)
+            ThumbnailCache.shared.catalogDidChange()
         }
     }
 
