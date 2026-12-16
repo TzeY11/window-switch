@@ -29,7 +29,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     )
 
     private var statusItem: NSStatusItem?
-    private var statusMenu: NSMenu?
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
     private var updateWindow: NSWindow?
@@ -37,12 +36,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMainMenu()
-        setupStatusBarItem()
         observeSettings()
         setupCoreServices()
 
         if !permissions.allGranted {
             showOnboardingWindow()
+        } else if !settings.showInMenuBar,
+                  notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool == true,
+                  NSAppleEventManager.shared().currentAppleEvent?
+                    .paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue != keyAELaunchedAsLogInItem {
+            showSettingsWindow()
         }
     }
 
@@ -53,19 +56,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !permissions.allGranted {
             showOnboardingWindow()
-            return true
-        }
-
-        if let visibleWindow = [settingsWindow, updateWindow, onboardingWindow]
-            .compactMap({ $0 })
-            .first(where: { $0.isVisible }) {
-            NSApp.activate(ignoringOtherApps: true)
-            visibleWindow.makeKeyAndOrderFront(nil)
-            return true
+            return false
         }
 
         showSettingsWindow()
-        return true
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -139,11 +134,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func observeSettings() {
-        settings.$showInDock
-            .dropFirst()
+        settings.$showInMenuBar
             .removeDuplicates()
-            .sink { [weak self] showInDock in
-                self?.applyDockVisibility(showInDock)
+            .sink { [weak self] visible in
+                guard let self else { return }
+                if visible {
+                    setupStatusBarItem()
+                } else if let item = statusItem {
+                    NSStatusBar.system.removeStatusItem(item)
+                    statusItem = nil
+                }
+            }
+            .store(in: &cancellables)
+
+        settings.$showInDock
+            .removeDuplicates()
+            .sink { [weak self] visible in
+                self?.applyDockVisibility(visible)
             }
             .store(in: &cancellables)
     }
@@ -152,16 +159,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let targetPolicy: NSApplication.ActivationPolicy = showInDock ? .regular : .accessory
         guard NSApp.activationPolicy() != targetPolicy else { return }
 
-        let activeWindow = NSApp.keyWindow ?? settingsWindow
-        NSApp.setActivationPolicy(targetPolicy)
+        // AppKit can hide the app during the transition to accessory mode.
+        // Remember visibility before changing policy and keep Settings on screen.
+        guard let window = settingsWindow, window.isVisible, !window.isMiniaturized else {
+            NSApp.setActivationPolicy(targetPolicy)
+            return
+        }
 
-        // Switching activation policy can drop key status from the open Settings window;
-        // restore focus on the next runloop turn so the window never disappears under the user.
-        if let activeWindow, activeWindow.isVisible {
-            DispatchQueue.main.async {
-                NSApp.activate(ignoringOtherApps: true)
-                activeWindow.makeKeyAndOrderFront(nil)
-            }
+        window.canHide = false
+        NSApp.setActivationPolicy(targetPolicy)
+        // Removing the Dock icon can steal focus after the next run loop.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (showInDock ? 0 : 0.2)) {
+            window.canHide = true
+            guard window.isVisible, !window.isMiniaturized,
+                  NSApp.activationPolicy() == targetPolicy else { return }
+            NSApp.unhide(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
         }
     }
 
@@ -254,7 +268,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
 
         self.statusItem = item
-        self.statusMenu = menu
         updateStatusIcon()
     }
 
@@ -424,6 +437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showSettingsWindow() {
         if let existing = settingsWindow {
+            if existing.isMiniaturized { existing.deminiaturize(nil) }
             NSApp.activate(ignoringOtherApps: true)
             existing.makeKeyAndOrderFront(nil)
             return

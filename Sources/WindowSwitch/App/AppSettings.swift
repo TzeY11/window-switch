@@ -62,6 +62,7 @@ final class AppSettings: ObservableObject {
         static let automaticallyCheckForUpdates = "ws.automaticallyCheckForUpdates"
         static let skippedUpdateVersion = "ws.skippedUpdateVersion"
         static let lastUpdateCheckDate = "ws.lastUpdateCheckDate"
+        static let showInMenuBar = "ws.showInMenuBar"
         static let showInDock = "ws.showInDock"
     }
 
@@ -107,6 +108,10 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    @Published var showInMenuBar: Bool {
+        didSet { defaults.set(showInMenuBar, forKey: Keys.showInMenuBar) }
+    }
+
     @Published var showInDock: Bool {
         didSet {
             defaults.set(showInDock, forKey: Keys.showInDock)
@@ -140,7 +145,7 @@ final class AppSettings: ObservableObject {
         Set(excludedBundleIDs)
     }
 
-    private init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
         if defaults.object(forKey: Keys.showDelayMs) != nil {
@@ -168,6 +173,7 @@ final class AppSettings: ObservableObject {
         } else {
             self.automaticallyCheckForUpdates = true
         }
+        self.showInMenuBar = defaults.object(forKey: Keys.showInMenuBar) as? Bool ?? true
         self.showInDock = defaults.bool(forKey: Keys.showInDock)
         self.skippedUpdateVersion = defaults.string(forKey: Keys.skippedUpdateVersion)
         self.lastUpdateCheckDate = defaults.object(forKey: Keys.lastUpdateCheckDate) as? Date

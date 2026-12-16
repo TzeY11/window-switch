@@ -6,7 +6,8 @@ CONFIG="${1:-release}"
 APP_NAME="Window Switch"
 EXECUTABLE_NAME="WindowSwitch"
 BUILD_OUT_DIR="$ROOT_DIR/build"
-APP_BUNDLE="$BUILD_OUT_DIR/$APP_NAME.app"
+APP_BUNDLE="/Applications/$APP_NAME.app"
+BUILD_LINK="$BUILD_OUT_DIR/$APP_NAME.app"
 
 if [[ "$CONFIG" != "debug" && "$CONFIG" != "release" ]]; then
     echo "Usage: $0 [debug|release]"
@@ -24,7 +25,13 @@ if [[ ! -f "$BIN_PATH" ]]; then
 fi
 
 echo "==> Assembling and signing $APP_BUNDLE..."
-STAGE_DIR="$(mktemp -d)"
+mkdir -p "$BUILD_OUT_DIR"
+if [[ -e "$BUILD_LINK" && ! -L "$BUILD_LINK" ]]; then
+    echo "Refusing to replace a non-symlink at $BUILD_LINK" >&2
+    exit 1
+fi
+# Stage on the destination volume for an atomic install.
+STAGE_DIR="$(mktemp -d /Applications/.WindowSwitch.XXXXXXXX)"
 trap 'rm -rf "$STAGE_DIR"' EXIT
 STAGED_APP="$STAGE_DIR/$APP_NAME.app"
 
@@ -53,18 +60,8 @@ echo "    Signing identity: $SIGN_IDENTITY"
 codesign --force --deep --sign "$SIGN_IDENTITY" "$STAGED_APP"
 codesign --verify --deep --strict "$STAGED_APP"
 
-# Keep the signed bundle outside synced project directories. File providers
-# can reattach FinderInfo asynchronously after a successful codesign check.
-PROJECT_KEY="$(printf '%s' "$ROOT_DIR" | shasum -a 256 | cut -d' ' -f1)"
-LOCAL_BUILD_DIR="$HOME/Library/Application Support/WindowSwitch/Builds/$PROJECT_KEY"
-LOCAL_APP="$LOCAL_BUILD_DIR/$APP_NAME.app"
-mkdir -p "$LOCAL_BUILD_DIR" "$BUILD_OUT_DIR"
-rm -rf "$LOCAL_APP"
-mv "$STAGED_APP" "$LOCAL_APP"
-codesign --verify --deep --strict "$LOCAL_APP"
-rm -rf "$APP_BUNDLE"
-ln -s "$LOCAL_APP" "$APP_BUNDLE"
+echo "==> Installing and launching $APP_BUNDLE..."
+swift "$ROOT_DIR/scripts/install-app.swift" "$STAGED_APP" "$APP_BUNDLE"
+ln -sfn "$APP_BUNDLE" "$BUILD_LINK"
 codesign --verify --deep --strict "$APP_BUNDLE"
-
-echo "==> Done! App bundle created at:"
-echo "    $APP_BUNDLE"
+echo "==> Running $APP_BUNDLE"

@@ -17,7 +17,7 @@ Built with native **Swift + AppKit / SwiftUI + ScreenCaptureKit** for near-zero 
 - **Anti-Flicker Show Delay**: Built-in 90 ms show delay (configurable `0–300 ms`) so rapid `Cmd + Tab` taps switch immediately without flashing the overlay.
 - **Native Floating Grid Overlay**: Centered on the focused window's display with macOS vibrancy (`NSVisualEffectView`), full-screen Space support, arrow-key grid navigation, mouse click selection, and `Esc` cancel.
 - **Menu Bar Utility**: Runs quietly in the menu bar (`LSUIElement`) with Settings for Launch at Login, show delay, card size, max columns, and an excluded-app blacklist.
-- **Optional Dock icon** — Turn on **Settings → General → Show Window Switch in Dock** to open Settings from the Dock. The menu bar icon stays available and shows a dot when an update is available.
+- **Menu bar and Dock icons** — Choose either icon, both, or neither in **Settings → General**. If both are hidden, open Window Switch again from Spotlight or Finder to access Settings.
 
 ---
 
@@ -66,15 +66,17 @@ Built with native **Swift + AppKit / SwiftUI + ScreenCaptureKit** for near-zero 
 Requires Swift 6.0+ (Xcode or Apple Command Line Tools on macOS 14+):
 
 ```bash
-# Build local Window Switch.app into build/
+# Build, sign, install or replace /Applications/Window Switch.app, and launch it
 ./scripts/build-app.sh release
 
-# Launch the built app
-open "build/Window Switch.app"
+# Compile only, without installing or restarting
+swift build -c release
 
 # Package public GitHub Release artifacts (.dmg, .zip, SHA256SUMS.txt)
 ./scripts/package-release.sh
 ```
+
+Both `debug` and `release` builds via `scripts/build-app.sh` update the same app in `/Applications` and restart it if running. The script requires write access to `/Applications`. The path `build/Window Switch.app` links to that installation. Packaging a public release leaves the installed app untouched.
 
 > **Tip for local developers**: If you rebuild frequently and don't want to re-grant macOS Accessibility/Screen Recording permissions on each build, create a self-signed Code Signing certificate named `Window Switch Local Dev` in Keychain Access. `scripts/build-app.sh` automatically detects and uses it for local builds, while `scripts/package-release.sh` always uses ad-hoc signing (`-`) for public distribution.
 

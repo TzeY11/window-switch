@@ -6,10 +6,12 @@
 
 ## 0. 開發與發佈規範
 
-- **目前狀態**：目前已發佈至 **`v0.1.5`**（build `6`，GitHub：`https://github.com/TzeY11/window-switch`，MIT 授權），核心視窗切換、App 內更新檢查與本機 / Universal 打包流程皆已驗證完成。
+- **目前狀態**：目前已發佈至 **`v0.1.6`**（build `7`，GitHub：`https://github.com/TzeY11/window-switch`，MIT 授權），核心視窗切換、App 內更新檢查與本機 / Universal 打包流程皆已驗證完成。
 - **本機開發建置與測試**：
-  - 執行 `./scripts/build-app.sh release`：自動優先使用本機 `Window Switch Local Dev` 憑證簽章，將簽章後的 App 放在 `~/Library/Application Support/WindowSwitch/Builds/<hash>/Window Switch.app`，並於專案 `build/Window Switch.app` 建立符號連結以保留 Accessibility / Screen Recording 權限、避免同步服務附加 FinderInfo。
-  - 測試新版時先從 Menu Bar 退出舊進程，再執行 `open "build/Window Switch.app"`。
+  - 執行 `swift test` 跑單元測試。僅需編譯時使用 `swift build -c release`，不會安裝或重啟 App。
+  - 本機試用新版時執行 `./scripts/build-app.sh release`。此腳本需要 `/Applications` 寫入權限，`debug` 和 `release` 都會更新同一份 `/Applications/Window Switch.app` 並自動啟動。專案內的 `build/Window Switch.app` 是指向該位置的符號連結。
+  - 預設優先使用 `Window Switch Local Dev` 憑證。簽章驗證通過後，`scripts/install-app.swift` 檢查 Bundle ID（`com.windowswitch.app`），請求舊版正常退出，最多等待 5 秒。逾時即停止安裝。更新時以原子操作交換新舊版本，若啟動失敗則嘗試還原舊版。
+  - 驗證安裝時，確認執行中的 App 位於 `/Applications/Window Switch.app`。若 Spotlight 找不到或開啟錯誤版本，使用 `mdfind 'kMDItemCFBundleIdentifier == "com.windowswitch.app"'` 檢查索引與舊開發副本。
 - **對外開源發佈流程**：
   - 更新 `Resources/Info.plist` 的 `CFBundleShortVersionString` 與 `CFBundleVersion`。
   - 執行 `./scripts/package-release.sh`（預設 ad-hoc 簽章 `-`，產出 Universal `arm64 + x86_64` 的 `.dmg`、`.zip` 與 `SHA256SUMS.txt`）。
@@ -89,9 +91,11 @@
   - 選中卡片具備清晰的高亮外框與視覺焦點。
 - **多螢幕顯示位置**：
   - 面板顯示在**目前焦點視窗所在的螢幕**中央。
-- **Menu Bar 與 Dock 常駐**：
-  - 保留 `LSUIElement = true` 以避免冷啟動閃爍，並於啟動與設定變更時動態切換 `ActivationPolicy`（預設只顯示 Menu Bar，保留使用者已儲存的 Dock 偏好，可於設定頁開關「Show Window Switch in Dock」）。
-  - 點擊 Dock 圖示透過 `applicationShouldHandleReopen` 開啟或置前設定／權限引導視窗；關閉視窗不退出 App。
+- **Menu Bar 與 Dock 圖示**：
+  - 在 Settings → General → Startup & App Icons 中，「Show Window Switch in Menu Bar」（`ws.showInMenuBar`，預設開啟）與「Show Window Switch in Dock」（`ws.showInDock`，預設關閉）各自即時生效並獨立儲存。兩者皆可關閉，背景快捷鍵仍可使用。
+  - 保留 `LSUIElement = true` 以避免冷啟動閃爍。Menu Bar 開關控制 `NSStatusItem` 的建立與移除。Dock 開關控制 `NSApplication.ActivationPolicy`（`.regular` 或 `.accessory`）。切換前先記錄設定視窗是否可見，切換後保持視窗可見並恢復鍵盤焦點。
+  - 關閉設定視窗後 App 繼續執行。從 Spotlight、Finder 或 Dock 再次開啟時，由 `applicationShouldHandleReopen` 還原並置前設定視窗。隱藏 Menu Bar 圖示時，手動冷啟動也會開啟設定，登入自啟時則不主動開啟設定。缺少權限時優先顯示權限引導。
+  - 回歸驗證：`IconVisibilityTests` 涵蓋四種組合的持久化與開關獨立性。另需手動確認先開啟再關閉 Dock 圖示時設定視窗仍可操作，並在兩個圖示皆隱藏後關閉視窗，從 Spotlight 或 Finder 重開設定。
   - Menu Bar 使用與 App 圖示一致的原創分層視窗模板圖示（`MenuBarIcon.swift`，`isTemplate = true`，自動適配淺色／深色選單列；有可用更新時右上角顯示小紅點／指示點，缺權限時顯示警示符號）。
 - **自適應淺色／深色 App 圖示**：
   - 系列產品共用原創小浣熊標記（`Resources/AppIcon.icon/Assets/raccoon.svg`），採用北美浣熊的自然臉部特徵，包含灰色額頭、白眉、橫跨鼻樑的黑色眼罩、白色口鼻部與黑鼻頭，保留帶高光的圓眼和環紋尾巴。小浣熊趴在前景視窗上緣，雙爪搭在標題列，藍色窗格保持留白，後窗省略控制點並避開前窗以保持透明模式清晰。選單列維持簡化雙窗輪廓。
@@ -99,7 +103,7 @@
 - **權限引導頁**：
   - 啟動時檢查 **Accessibility（輔助使用）** 與 **Screen Recording（螢幕錄製）** 權限；若缺少權限，顯示清楚的引導視窗與一鍵開啟系統設定按鈕，並自動偵測授權狀態變化。
 - **設定視窗（Settings）**：
-  - **一般**：開機自啟（Launch at Login）、Dock 欄顯示開關（Show Window Switch in Dock）、面板顯示延遲（預設 `90ms`，可調 `0ms` ~ `300ms`）、自動檢查更新開關與立即檢查按鈕。
+  - **一般**：開機自啟（Launch at Login）、Menu Bar 與 Dock 圖示顯示開關、面板顯示延遲（預設 `90ms`，可調 `0ms` ~ `300ms`）、自動檢查更新開關與立即檢查按鈕。
   - **外觀**：卡片尺寸（小 / 中 / 大）與每排最大欄數。
   - **排除清單（黑名單）**：指定不納入視窗切換清單的 App（依 Bundle ID）。
 - **更新提示視窗（Update Available）**：
@@ -113,7 +117,8 @@
 WindowSwitch/
 ├── Package.swift
 ├── scripts/
-│   ├── build-app.sh                 # 建置並打包本機開發用 Window Switch.app
+│   ├── build-app.sh                 # 建置、簽章並呼叫本機安裝腳本
+│   ├── install-app.swift            # 檢查 Bundle ID、退出舊版、安裝與啟動
 │   ├── compile-icon.sh              # 以 actool 編譯 AppIcon.icon（無 Xcode 時回退至預編譯產物）
 │   └── package-release.sh           # 打包對外發佈用 .dmg / .zip 與 SHA256SUMS.txt
 ├── Sources/WindowSwitch/
@@ -133,10 +138,13 @@ WindowSwitch/
 │   │   ├── SwitcherPanelController.swift # NSPanel 管理、焦點螢幕定位、防閃爍延遲控制
 │   │   ├── SwitcherView.swift            # SwiftUI 網格縮略圖介面與卡片樣式
 │   │   ├── OnboardingView.swift          # 權限引導視窗
-│   │   ├── SettingsView.swift            # 設定視窗（開機自啟、Dock 顯示、外觀、延遲、黑名單、更新檢查）
+│   │   ├── SettingsView.swift            # 設定視窗（開機自啟、Menu Bar 與 Dock 圖示、外觀、延遲、黑名單、更新檢查）
 │   │   └── UpdateAvailableView.swift     # 新版本更新提示視窗（區塊級 Markdown Release Notes、下載、略過版本）
 │   └── Models/
 │       └── WindowItem.swift         # 視窗資料模型（id、pid、title、space、minimized、thumbnail）
+├── Tests/WindowSwitchTests/
+│   ├── IconVisibilityTests.swift    # 圖示偏好獨立性與持久化
+│   └── ThumbnailPolicyTests.swift   # 縮略圖擷取策略
 └── Resources/
     ├── AppIcon.icon/                # Icon Composer 分層圖示原始檔（淺色 / 深色 / 透明著色自適應）
     ├── CompiledIcon/                # 預編譯 Assets.car 與 AppIcon.icns（無 Xcode 環境回退用）
@@ -190,5 +198,5 @@ WindowSwitch/
   - 選中視窗卡片時，可透過快捷鍵（如 `W` 關閉視窗、`M` 最小化、`H` 隱藏、`Q` 退出該 App）或卡片操作鈕直接管理視窗（可在設定頁開關）。
 - [x] **Dock 欄顯示與專屬自適應 App 圖示（`AppIcon.icon` / `Assets.car` / `AppIcon.icns`）**
   - 已建立原創分層 `Resources/AppIcon.icon` 並以 `actool` 編譯產出支援 macOS 26+ 原生淺色／深色／透明著色自動切換的 `Assets.car` 及 macOS 14–15 回退用的 `AppIcon.icns`，配置 `CFBundleIconName` / `CFBundleIconFile` 並透過 `scripts/compile-icon.sh` 整合至 `scripts/build-app.sh` 與 `scripts/package-release.sh`。
-  - 已加入配套原創 Menu Bar 模板圖示（`MenuBarIcon.swift`）、Dock 顯示開關（`showInDock`，設定頁可隨時切換）、`applicationShouldHandleReopen` 點擊開啟設定視窗與標準主選單列支援。
+  - 已加入配套原創 Menu Bar 模板圖示（`MenuBarIcon.swift`）、Menu Bar 與 Dock 獨立顯示開關（`showInMenuBar`、`showInDock`）、`applicationShouldHandleReopen` 點擊開啟設定視窗與標準主選單列支援。
 
